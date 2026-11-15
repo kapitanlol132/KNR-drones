@@ -1,10 +1,9 @@
 import pyulog as pu
+from pyulog.px4 import PX4ULog
 
-log = pu.ULog(r"C:\Users\Asus\Documents\Projekt KNR\Logs\test1.ulg")
-
+log = pu.ULog(r"C:\Users\lagod\Downloads\063b8127-3eef-4981-9ebe-f93d109afbb0.ulg")
+px4_log = PX4ULog(log)
 data_array = log.data_list
-
-print("Cokolwiek:", data_array)
 
 print("Lista danych:", data_array)
 
@@ -21,5 +20,11 @@ t1 = data_array[104]
 print(data_array[104].name)
 print(type(t1.data))
 print(t1.data.keys())
-print(t1.data['timestamp'], t1.data['tilt_limit'])
+print(t1.data['timestamp'])
 
+#print(log.get_dataset("estimator_states").data)
+print(log.msg_info_dict)
+
+print(log.initial_parameters.get("SYS_AUTOSTART"))
+print(log.initial_parameters.get("LND_FLIGHT_T_HI"))
+print(log.initial_parameters.get("LND_FLIGHT_T_LO"))
