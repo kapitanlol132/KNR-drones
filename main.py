@@ -2,6 +2,10 @@ import pyulog as pu
 import pandas as pd
 from pyulog.px4 import PX4ULog
 from dataclasses import dataclass
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from hampel import hampel
+import numpy as np
 file_directory = input("Proszę podać ścieżkę pliku: ")
 if file_directory == "n":
     file_directory = r"C:\Users\Asus\Downloads\test_strona.ulg"
@@ -17,7 +21,7 @@ class FlightSummary:
     soft_ver: str
     os_ver: str
     estimator: str
-    log_start_us: int #needs confirming
+    log_start: datetime | str
     veh_life_us: int
     veh_UUID: str
     log_dur_us: int | None = None
@@ -42,6 +46,9 @@ class FlightSummary:
         lo = log.initial_parameters.get("LND_FLIGHT_T_LO", 0)
         veh_life_us = (hi << 32) | (lo & 0xFFFFFFFF)
         airframe = cls.get_airframe(log)
+        log_start = cls.get_log_start(log)
+        log_dur_us = cls.get_log_dur(log)
+        distance = cls.get_distance(log)
         return cls(
             hardware=hardware,
             veh_UUID=veh_UUID,
@@ -50,6 +57,9 @@ class FlightSummary:
             veh_life_us=veh_life_us,
             os_ver=os_ver,
             airframe=airframe,
+            log_start=log_start,
+            log_dur_us=log_dur_us,
+            distance=distance,
         )
     @classmethod
     def decode_hex_version(cls, os_ver):
@@ -96,8 +106,42 @@ class FlightSummary:
         airframe_id = log.initial_parameters.get("SYS_AUTOSTART", "Unknown")
         mav_type = PX4ULog(log).get_mav_type()
         airframe_name = ID_dict.get(airframe_id, str(airframe_id))
-        airframe = airframe_name + mav_type
+        airframe = airframe_name + " " + mav_type
         return airframe
+    @staticmethod
+    def get_log_start(log):
+        time_zone = ZoneInfo("Europe/Warsaw")
+        boot_time_us = log.msg_info_dict.get("boot_time_utc_us", "Unknown")
+        if boot_time_us != "Unknown":
+            log_start = datetime.fromtimestamp(boot_time_us / 1000000, time_zone)
+        else:
+            log_start = "Unknown"
+        return log_start
+    @staticmethod
+    def get_log_dur(log):
+        log_start_us = log.start_timestamp
+        log_end_us = log.last_timestamp
+        log_dur_us = log_end_us - log_start_us
+        return log_dur_us
+    @staticmethod
+    def get_distance(log):
+        try:
+            veh_loc_pos = log.get_dataset("vehicle_local_position").data
+            x_array = np.array(veh_loc_pos["x"])
+            y_array = np.array(veh_loc_pos["y"])
+            x_vector = np.diff(x_array)
+            y_vector = np.diff(y_array)
+            vector_matrix = np.column_stack((x_vector, y_vector))
+            distance = np.sum(np.linalg.norm(vector_matrix, axis=1))
+            return distance
+        except (IndexError, KeyError):
+            return "Unknown"
+
+
+
+
+
+
 
 result = FlightSummary.get_static_data(log)
-print("Static data: ", result.os_ver)
+print("Static data: ", result)
