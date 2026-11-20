@@ -18,9 +18,9 @@ class FlightSummary:
     os_ver: str
     estimator: str
     log_start_us: int #needs confirming
-    log_dur_us: int
     veh_life_us: int
     veh_UUID: str
+    log_dur_us: int | None = None
     flight_time_s: float | None = None
     distance: float|None = None
     max_altitude_dif: float|None = None
@@ -36,35 +36,68 @@ class FlightSummary:
         hardware = log.msg_info_dict.get("ver_hw", "Unknown")
         veh_UUID = log.msg_info_dict.get("sys_uuid", "Unknown")
         soft_ver = log.get_version_info_str()
-        #os_ver = (log.msg_info_dict.get("sys_os_name", "Unknown"), log.get_version_info_str())
-        #os_ver_release doesn't seem to exist anywhere
+        os_ver = cls.decode_hex_version((log.msg_info_dict.get("sys_os_ver_release", "Unknown")))
         estimator = px4_log.get_estimator()
         hi = log.initial_parameters.get("LND_FLIGHT_T_HI", 0)
         lo = log.initial_parameters.get("LND_FLIGHT_T_LO", 0)
         veh_life_us = (hi << 32) | (lo & 0xFFFFFFFF)
-        return hardware, veh_UUID, soft_ver, estimator, veh_life_us
+        airframe = cls.get_airframe(log)
+        return cls(
+            hardware=hardware,
+            veh_UUID=veh_UUID,
+            soft_ver=soft_ver,
+            estimator=estimator,
+            veh_life_us=veh_life_us,
+            os_ver=os_ver,
+            airframe=airframe,
+        )
     @classmethod
-    def decode_hex_version(cls, version):
-        if version != "Unknown":
-            version = version.replace("0x", "", 1)
-            major = version[:2]
-            minor = version[2:4]
-            patch = version[4:6]
-            v_type = version[6:]
-            return major, minor, path, v_type
+    def decode_hex_version(cls, os_ver):
+        type_dict = {
+            0: "dev",
+            64: "alpha",
+            128: "beta",
+            192: "release candidate",
+            255: "official release"
+        }
+        if os_ver != "Unknown":
+            os_ver = hex(os_ver)
+            os_ver = str(os_ver)
+            os_ver = os_ver.replace("0x", "", 1)
+            if len(os_ver) < 8:
+                os_ver = "0" * (8-len(os_ver)) + os_ver
+            major = int(os_ver[:2], 16)
+            minor = int(os_ver[2:4], 16)
+            patch = int(os_ver[4:6], 16)
+            v_type = int(os_ver[6:], 16)
+            v_type = type_dict.get(v_type, "Unknown")
+            decoded_version = f"{major}.{minor}.{patch} ({v_type})"
+            return decoded_version
         else:
             return "Unknown"
+    @classmethod
+    def get_airframe(cls, log):
+        ID_dict = {
+            4001: "Generic Quadrocopter",
+            4014: "S500 Generic",
+            4015: "Holybroo S500",
+            4016: "PX4 Vision Dev Kit V1",
+            4017: "NXP HoverGames",
+            4019: "Holybro X500 V2",
+            4020: "PX4 Vision Dev Kit v1.5",
+            4041: "BetaFPV Beta75X 2S Brushless Whoop",
+            4050: "Generic 250 Racer",
+            4052: "HolyBro QAV250",
+            4053: "Holybro Kopis 2",
+            6001: "Generic Hexarotor x geometry",
+            7001: "Generic Hexarotor + geometry",
+            8001: "Generic Octocopter X geometry",
+        }
+        airframe_id = log.initial_parameters.get("SYS_AUTOSTART", "Unknown")
+        mav_type = PX4ULog(log).get_mav_type()
+        airframe_name = ID_dict.get(airframe_id, str(airframe_id))
+        airframe = airframe_name + mav_type
+        return airframe
+
 result = FlightSummary.get_static_data(log)
-print("Static data: ", result)
-
-
-
-
-
-
-
-
-
-
-
-
+print("Static data: ", result.os_ver)

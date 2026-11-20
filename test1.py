@@ -31,3 +31,6 @@ print(log.get_version_info_str())
 print(log.msg_info_dict.get("ver_os_release", "no such shit"))
 print(log.msg_info_dict)
 
+mav_type = PX4ULog(log).get_mav_type()
+print(mav_type)
+
