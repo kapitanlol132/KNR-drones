@@ -161,23 +161,19 @@ class FlightSummary:
         flight_time = np.sum(flight_array) / 1000000
         return flight_time # unfinished edge cases single sample in air
     @staticmethod
-    def get_average_speed(log):
-        try:
-            vehicle_local_position = log.get_dataset("vehicle_local_position").data
-            x_velocity = np.array(vehicle_local_position["vx"])
-            y_velocity = np.array(vehicle_local_position["vy"])
-            z_velocity = np.array(vehicle_local_position["vz"])
-            timestamp = np.array(vehicle_local_position["timestamp"])
-            xy_valid = np.array(vehicle_local_position["v_xy_valid"])
-            z_valid = np.array(vehicle_local_position["v_z_valid"])
-            validation_mask = (xy_valid & z_valid).astype(bool)
-        except (KeyError, IndexError):
+    def get_average_speed(velocity_data):
+        if velocity_data is None:
             return None
+        x_velocity = velocity_data.x_velocity
+        y_velocity = velocity_data.y_velocity
+        z_velocity = velocity_data.z_velocity
+        timestamp = velocity_data.timestamp
+        xyz_validation_mask = velocity_data.xyz_validation_mask
         velocity_matrix = np.column_stack((x_velocity, y_velocity, z_velocity))
         if np.size(timestamp) < 2:
             average_velocity = np.linalg.norm(velocity_matrix, axis=1).item()
             return average_velocity  # only one sample
-        interval_mask = validation_mask[:-1] & validation_mask[1:]
+        interval_mask = xyz_validation_mask[:-1] & xyz_validation_mask[1:]
         time_vector = np.diff(timestamp)
         velocity_matrix = np.linalg.norm(velocity_matrix, axis=1)
         velocity_matrix_intervals = (velocity_matrix[:-1] + velocity_matrix[1:]) / 2
@@ -187,6 +183,52 @@ class FlightSummary:
             return None
         average_speed = np.average(velocity_matrix_intervals, axis=0, weights=time_vector)
         return average_speed
+    @staticmethod
+    def get_max_speed(log):
+        try:
+            vehicle_local_position = log.get_dataset("vehicle_local_position").data
+            x_velocity = np.array(vehicle_local_position["vx"])
+            y_velocity = np.array(vehicle_local_position["vy"])
+            z_velocity = np.array(vehicle_local_position["vz"])
+            xy_valid = np.array(vehicle_local_position["v_xy_valid"])
+            z_valid = np.array(vehicle_local_position["v_z_valid"])
+            validation_mask = (xy_valid & z_valid).astype(bool)
+        except (KeyError, IndexError):
+            return None
+
+@dataclass()
+class VelocityData:
+    x_velocity: np.ndarray
+    y_velocity: np.ndarray
+    z_velocity: np.ndarray
+    xyz_validation_mask: np.ndarray
+    xy_validation_mask: np.ndarray
+    z_validation_mask: np.ndarray
+    timestamp: np.ndarray
+    @classmethod
+    def get_speed_and_validation(cls, log):
+        try:
+            vehicle_local_position = log.get_dataset("vehicle_local_position").data
+            x_velocity = np.array(vehicle_local_position["vx"])
+            y_velocity = np.array(vehicle_local_position["vy"])
+            z_velocity = np.array(vehicle_local_position["vz"])
+            xy_valid = np.array(vehicle_local_position["v_xy_valid"])
+            z_valid = np.array(vehicle_local_position["v_z_valid"])
+            xyz_validation_mask = (xy_valid & z_valid).astype(bool)
+            xy_validation_mask = xy_valid.astype(bool)
+            z_validation_mask = z_valid.astype(bool)
+            timestamp = np.array(vehicle_local_position["timestamp"])
+        except (KeyError, IndexError):
+            return None
+        return cls(
+            x_velocity=x_velocity,
+            y_velocity=y_velocity,
+            z_velocity=z_velocity,
+            xyz_validation_mask=xyz_validation_mask,
+            xy_validation_mask=xy_validation_mask,
+            z_validation_mask=z_validation_mask,
+            timestamp=timestamp,
+        )
 
 
 
