@@ -26,7 +26,7 @@ class FlightSummary:
     veh_UUID: str
     log_dur_us: int | None = None
     flight_time_s: float | None = None
-    distance: float|None = None
+    hor_distance: float|None = None
     max_altitude_dif: float|None = None
     average_speed: float|None = None
     max_speed: float|None = None
@@ -48,7 +48,9 @@ class FlightSummary:
         airframe = cls.get_airframe(log)
         log_start = cls.get_log_start(log)
         log_dur_us = cls.get_log_dur(log)
-        distance = cls.get_hor_distance(log)
+        hor_distance = cls.get_hor_distance(log)
+        average_speed = cls.get_average_speed(log)
+        flight_time_s = cls.get_flight_time(log)
         return cls(
             hardware=hardware,
             veh_UUID=veh_UUID,
@@ -59,7 +61,9 @@ class FlightSummary:
             airframe=airframe,
             log_start=log_start,
             log_dur_us=log_dur_us,
-            distance=distance,
+            hor_distance=hor_distance,
+            average_speed=average_speed,
+            flight_time_s=flight_time_s,
         )
     @classmethod
     def decode_hex_version(cls, os_ver):
@@ -156,6 +160,33 @@ class FlightSummary:
         flight_array = np.concatenate(split_arrays[1::2])
         flight_time = np.sum(flight_array) / 1000000
         return flight_time # unfinished edge cases single sample in air
+    @staticmethod
+    def get_average_speed(log):
+        try:
+            vehicle_local_position = log.get_dataset("vehicle_local_position").data
+            x_velocity = np.array(vehicle_local_position["vx"])
+            y_velocity = np.array(vehicle_local_position["vy"])
+            z_velocity = np.array(vehicle_local_position["vz"])
+            timestamp = np.array(vehicle_local_position["timestamp"])
+            xy_valid = np.array(vehicle_local_position["v_xy_valid"])
+            z_valid = np.array(vehicle_local_position["v_z_valid"])
+            validation_mask = (xy_valid & z_valid).astype(bool)
+        except (KeyError, IndexError):
+            return None
+        velocity_matrix = np.column_stack((x_velocity, y_velocity, z_velocity))
+        if np.size(timestamp) < 2:
+            average_velocity = np.linalg.norm(velocity_matrix, axis=1).item()
+            return average_velocity  # only one sample
+        interval_mask = validation_mask[:-1] & validation_mask[1:]
+        time_vector = np.diff(timestamp)
+        velocity_matrix = np.linalg.norm(velocity_matrix, axis=1)
+        velocity_matrix_intervals = (velocity_matrix[:-1] + velocity_matrix[1:]) / 2
+        velocity_matrix_intervals = velocity_matrix_intervals[interval_mask]  # safeguard against invalid samples
+        time_vector = time_vector[interval_mask]
+        if np.size(velocity_matrix_intervals) == 0:
+            return None
+        average_speed = np.average(velocity_matrix_intervals, axis=0, weights=time_vector)
+        return average_speed
 
 
 
