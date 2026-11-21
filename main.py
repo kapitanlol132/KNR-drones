@@ -37,7 +37,7 @@ class FlightSummary:
     log_dur_us: int | None = None
     flight_time_s: float | None = None
     hor_distance: float|None = None
-    max_altitude_dif: float|None = None
+    max_altitude_diff: float|None = None
     all_average_speed: float|None = None
     all_max_speed: float|None = None
     hor_max_speed: float|None = None
@@ -66,6 +66,7 @@ class FlightSummary:
         hor_max_speed = cls.get_max_speed(velocity_data, SpeedVariants.HORIZONTAL)
         up_max_speed = cls.get_max_speed(velocity_data, SpeedVariants.UP)
         down_max_speed = cls.get_max_speed(velocity_data, SpeedVariants.DOWN)
+        max_altitude_diff = cls.get_max_altitude_diff(log)
         return cls(
             hardware=hardware,
             veh_UUID=veh_UUID,
@@ -82,8 +83,8 @@ class FlightSummary:
             all_max_speed=all_max_speed,
             hor_max_speed=hor_max_speed,
             up_max_speed=up_max_speed,
-            down_max_speed=down_max_speed
-
+            down_max_speed=down_max_speed,
+            max_altitude_diff=max_altitude_diff,
 
         )
     @classmethod
@@ -241,6 +242,22 @@ class FlightSummary:
                 return max_speed
             case _:
                 raise ValueError
+
+    @staticmethod
+    def get_max_altitude_diff(log):
+        try:
+            vehicle_local_position = log.get_dataset("vehicle_local_position").data
+            z_coordinates = vehicle_local_position["z"]
+            z_validation_mask = vehicle_local_position["z_valid"].astype(bool)
+        except (KeyError, IndexError, ValueError):
+            return None
+        z_valid = z_coordinates[z_validation_mask]
+        if np.size(z_valid) == 0:
+            return None
+        min_z = np.min(z_valid)
+        max_z = np.max(z_valid)
+        max_altitude_diff = max_z - min_z
+        return max_altitude_diff
 
 
 
