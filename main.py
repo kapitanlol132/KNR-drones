@@ -6,6 +6,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from hampel import hampel
 import numpy as np
+from enum import Enum, auto
 file_directory = input("Proszę podać ścieżkę pliku: ")
 if file_directory == "n":
     file_directory = r"C:\Users\Asus\Downloads\test_strona.ulg"
@@ -13,6 +14,15 @@ log = pu.ULog(file_directory)
 print(log.data_list)
 print(log.msg_info_dict)
 print(log.start_timestamp)
+
+
+
+class SpeedVariants(Enum):
+    ALL = auto() #3D speed (horizontal + vertical)
+    HORIZONTAL = auto() #horizontal speed
+    UP = auto() #vertical up speed
+    DOWN = auto() #vertical down speed
+
 
 @dataclass()
 class FlightSummary:
@@ -28,8 +38,8 @@ class FlightSummary:
     flight_time_s: float | None = None
     hor_distance: float|None = None
     max_altitude_dif: float|None = None
-    average_speed: float|None = None
-    max_speed: float|None = None
+    all_average_speed: float|None = None
+    all_max_speed: float|None = None
     hor_max_speed: float|None = None
     up_max_speed: float|None = None
     down_max_speed: float|None = None
@@ -37,6 +47,7 @@ class FlightSummary:
     @classmethod
     def get_static_data(cls, log):
         px4_log = PX4ULog(log)
+        velocity_data = VelocityData.get_speed_and_validation(log)
         hardware = log.msg_info_dict.get("ver_hw", "Unknown")
         veh_UUID = log.msg_info_dict.get("sys_uuid", "Unknown")
         soft_ver = log.get_version_info_str()
@@ -49,8 +60,12 @@ class FlightSummary:
         log_start = cls.get_log_start(log)
         log_dur_us = cls.get_log_dur(log)
         hor_distance = cls.get_hor_distance(log)
-        average_speed = cls.get_average_speed(log)
         flight_time_s = cls.get_flight_time(log)
+        all_average_speed = cls.get_average_speed(velocity_data)
+        all_max_speed = cls.get_max_speed(velocity_data)
+        hor_max_speed = cls.get_max_speed(velocity_data, SpeedVariants.HORIZONTAL)
+        up_max_speed = cls.get_max_speed(velocity_data, SpeedVariants.UP)
+        down_max_speed = cls.get_max_speed(velocity_data, SpeedVariants.DOWN)
         return cls(
             hardware=hardware,
             veh_UUID=veh_UUID,
@@ -62,8 +77,14 @@ class FlightSummary:
             log_start=log_start,
             log_dur_us=log_dur_us,
             hor_distance=hor_distance,
-            average_speed=average_speed,
+            all_average_speed=all_average_speed,
             flight_time_s=flight_time_s,
+            all_max_speed=all_max_speed,
+            hor_max_speed=hor_max_speed,
+            up_max_speed=up_max_speed,
+            down_max_speed=down_max_speed
+
+
         )
     @classmethod
     def decode_hex_version(cls, os_ver):
@@ -184,17 +205,53 @@ class FlightSummary:
         average_speed = np.average(velocity_matrix_intervals, axis=0, weights=time_vector)
         return average_speed
     @staticmethod
-    def get_max_speed(log):
-        try:
-            vehicle_local_position = log.get_dataset("vehicle_local_position").data
-            x_velocity = np.array(vehicle_local_position["vx"])
-            y_velocity = np.array(vehicle_local_position["vy"])
-            z_velocity = np.array(vehicle_local_position["vz"])
-            xy_valid = np.array(vehicle_local_position["v_xy_valid"])
-            z_valid = np.array(vehicle_local_position["v_z_valid"])
-            validation_mask = (xy_valid & z_valid).astype(bool)
-        except (KeyError, IndexError):
+    def get_max_speed(velocity_data: VelocityData, speed_variant: SpeedVariants = SpeedVariants.ALL):
+        if velocity_data is None:
             return None
+        match speed_variant:
+            case SpeedVariants.ALL:
+                xyz_matrix = np.column_stack((velocity_data.x_velocity, velocity_data.y_velocity, velocity_data.z_velocity))
+                xyz_matrix_valid = xyz_matrix[velocity_data.xyz_validation_mask]
+                if np.size(xyz_matrix_valid) == 0:
+                    return None
+                speed_array = np.linalg.norm(xyz_matrix_valid, axis=1)
+                max_speed = np.max(speed_array)
+                return max_speed
+            case SpeedVariants.HORIZONTAL:
+                xy_matrix = np.column_stack((velocity_data.x_velocity, velocity_data.y_velocity))
+                xy_matrix_valid = xy_matrix[velocity_data.xy_validation_mask]
+                if np.size(xy_matrix_valid) == 0:
+                    return None
+                speed_array = np.linalg.norm(xy_matrix_valid, axis=1)
+                max_speed = np.max(speed_array)
+                return max_speed
+            case SpeedVariants.UP:
+                z_velocity = velocity_data.z_velocity
+                z_velocity_valid = z_velocity[velocity_data.z_validation_mask]
+                if np.size(z_velocity_valid) == 0:
+                    return None
+                max_speed = -np.min(z_velocity_valid)
+                return max_speed
+            case SpeedVariants.DOWN:
+                z_velocity = velocity_data.z_velocity
+                z_velocity_valid = z_velocity[velocity_data.z_validation_mask]
+                if np.size(z_velocity_valid) == 0:
+                    return None
+                max_speed = np.max(z_velocity_valid)
+                return max_speed
+            case _:
+                raise ValueError
+
+
+
+
+
+        xyz_velocity_array = np.linalg.norm(xyz_matrix_valid, axis = 1)
+        max_speed = np.max(xyz_velocity_array)
+        return max_speed
+
+
+
 
 @dataclass()
 class VelocityData:
@@ -229,15 +286,6 @@ class VelocityData:
             z_validation_mask=z_validation_mask,
             timestamp=timestamp,
         )
-
-
-
-
-
-
-
-
-
 
 
 result = FlightSummary.get_static_data(log)
