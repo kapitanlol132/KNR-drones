@@ -33,8 +33,16 @@ class SpeedVariants(Enum):
         z_validation_mask: np.ndarray
         timestamp: np.ndarray
 
-
-@classmethod
+@dataclass()
+class VelocityData:
+    x_velocity: np.ndarray
+    y_velocity: np.ndarray
+    z_velocity: np.ndarray
+    xyz_validation_mask: np.ndarray
+    xy_validation_mask: np.ndarray
+    z_validation_mask: np.ndarray
+    timestamp: np.ndarray
+    @classmethod
     def get_speed_and_validation(cls, log):
         try:
             vehicle_local_position = log.get_dataset("vehicle_local_position").data
@@ -58,6 +66,7 @@ class SpeedVariants(Enum):
             z_validation_mask=z_validation_mask,
             timestamp=timestamp,
         )
+
 
 
 
