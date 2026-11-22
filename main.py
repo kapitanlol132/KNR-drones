@@ -23,6 +23,43 @@ class SpeedVariants(Enum):
     UP = auto() #vertical up speed
     DOWN = auto() #vertical down speed
 
+    @dataclass()
+    class VelocityData:
+        x_velocity: np.ndarray
+        y_velocity: np.ndarray
+        z_velocity: np.ndarray
+        xyz_validation_mask: np.ndarray
+        xy_validation_mask: np.ndarray
+        z_validation_mask: np.ndarray
+        timestamp: np.ndarray
+
+
+@classmethod
+    def get_speed_and_validation(cls, log):
+        try:
+            vehicle_local_position = log.get_dataset("vehicle_local_position").data
+            x_velocity = np.array(vehicle_local_position["vx"])
+            y_velocity = np.array(vehicle_local_position["vy"])
+            z_velocity = np.array(vehicle_local_position["vz"])
+            xy_valid = np.array(vehicle_local_position["v_xy_valid"])
+            z_valid = np.array(vehicle_local_position["v_z_valid"])
+            xyz_validation_mask = (xy_valid & z_valid).astype(bool)
+            xy_validation_mask = xy_valid.astype(bool)
+            z_validation_mask = z_valid.astype(bool)
+            timestamp = np.array(vehicle_local_position["timestamp"])
+        except (KeyError, IndexError):
+            return None
+        return cls(
+            x_velocity=x_velocity,
+            y_velocity=y_velocity,
+            z_velocity=z_velocity,
+            xyz_validation_mask=xyz_validation_mask,
+            xy_validation_mask=xy_validation_mask,
+            z_validation_mask=z_validation_mask,
+            timestamp=timestamp,
+        )
+
+
 
 @dataclass()
 class FlightSummary:
@@ -161,7 +198,7 @@ class FlightSummary:
             distance = np.sum(np.linalg.norm(vector_matrix, axis=1))
             return distance
         except (IndexError, KeyError):
-            return "Unknown"
+            return None
     @staticmethod
     def get_flight_time(log):
         try:
@@ -174,6 +211,8 @@ class FlightSummary:
             return 0
         time_change_array = np.diff(timestamp_array)
         state_change_index = np.nonzero(state_change_array)[0]
+        if np.size(state_change_index) == 0:
+            return None
         if (state_change_array[state_change_index[0]] == 1) or (
                 state_change_array[state_change_index[-1]] == -1):  # if the drone starts flying or ends flying
             return None
@@ -205,6 +244,7 @@ class FlightSummary:
             return None
         average_speed = np.average(velocity_matrix_intervals, axis=0, weights=time_vector)
         return average_speed
+
     @staticmethod
     def get_max_speed(velocity_data: VelocityData, speed_variant: SpeedVariants = SpeedVariants.ALL):
         if velocity_data is None:
@@ -260,49 +300,6 @@ class FlightSummary:
         return max_altitude_diff
 
 
-
-
-
-        xyz_velocity_array = np.linalg.norm(xyz_matrix_valid, axis = 1)
-        max_speed = np.max(xyz_velocity_array)
-        return max_speed
-
-
-
-
-@dataclass()
-class VelocityData:
-    x_velocity: np.ndarray
-    y_velocity: np.ndarray
-    z_velocity: np.ndarray
-    xyz_validation_mask: np.ndarray
-    xy_validation_mask: np.ndarray
-    z_validation_mask: np.ndarray
-    timestamp: np.ndarray
-    @classmethod
-    def get_speed_and_validation(cls, log):
-        try:
-            vehicle_local_position = log.get_dataset("vehicle_local_position").data
-            x_velocity = np.array(vehicle_local_position["vx"])
-            y_velocity = np.array(vehicle_local_position["vy"])
-            z_velocity = np.array(vehicle_local_position["vz"])
-            xy_valid = np.array(vehicle_local_position["v_xy_valid"])
-            z_valid = np.array(vehicle_local_position["v_z_valid"])
-            xyz_validation_mask = (xy_valid & z_valid).astype(bool)
-            xy_validation_mask = xy_valid.astype(bool)
-            z_validation_mask = z_valid.astype(bool)
-            timestamp = np.array(vehicle_local_position["timestamp"])
-        except (KeyError, IndexError):
-            return None
-        return cls(
-            x_velocity=x_velocity,
-            y_velocity=y_velocity,
-            z_velocity=z_velocity,
-            xyz_validation_mask=xyz_validation_mask,
-            xy_validation_mask=xy_validation_mask,
-            z_validation_mask=z_validation_mask,
-            timestamp=timestamp,
-        )
 
 
 result = FlightSummary.get_static_data(log)
