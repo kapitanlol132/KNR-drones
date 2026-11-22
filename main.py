@@ -91,7 +91,7 @@ class FlightSummary:
     down_max_speed: float|None = None
     max_tilt_angle: float|None = None
     @classmethod
-    def get_static_data(cls, log):
+    def get_data(cls, log):
         px4_log = PX4ULog(log)
         velocity_data = VelocityData.get_speed_and_validation(log)
         hardware = log.msg_info_dict.get("ver_hw", "Unknown")
@@ -113,6 +113,7 @@ class FlightSummary:
         up_max_speed = cls.get_max_speed(velocity_data, SpeedVariants.UP)
         down_max_speed = cls.get_max_speed(velocity_data, SpeedVariants.DOWN)
         max_altitude_diff = cls.get_max_altitude_diff(log)
+        max_tilt_angle = cls.get_max_tilt_angle(log, px4_log)
         return cls(
             hardware=hardware,
             veh_UUID=veh_UUID,
@@ -131,6 +132,7 @@ class FlightSummary:
             up_max_speed=up_max_speed,
             down_max_speed=down_max_speed,
             max_altitude_diff=max_altitude_diff,
+            max_tilt_angle=max_tilt_angle,
 
         )
     @classmethod
@@ -308,8 +310,23 @@ class FlightSummary:
         max_altitude_diff = max_z - min_z
         return max_altitude_diff
 
+    @staticmethod
+    def get_max_tilt_angle(log, px4_log):
+        try:
+            px4_log.add_roll_pitch_yaw()
+            vehicle_altitude = log.get_dataset("vehicle_attitude").data
+            roll_rad = vehicle_altitude["roll"]
+            pitch_rad = vehicle_altitude["pitch"]
+        except (ValueError, IndexError, KeyError):
+            return None
+        cos_roll = np.cos(roll_rad)
+        cos_pitch = np.cos(pitch_rad)
+        tilt_array = np.arccos(cos_roll * cos_pitch)
+        max_tilt_angle = np.rad2deg(np.max(tilt_array))
+        return max_tilt_angle
 
 
 
-result = FlightSummary.get_static_data(log)
+
+result = FlightSummary.get_data(log)
 print("Static data: ", result)

@@ -62,4 +62,18 @@ result = hampel(data, window_size=3, n_sigma=3.0)
 print(result.filtered_data)
 
 
+def get_max_tilt_angle(log, px4_log):
+    try:
+        px4_log.add_roll_pitch_yaw()
+        vehicle_altitude = log.get_dataset("vehicle_attitude").data
+        roll_rad = vehicle_altitude["roll"]
+        pitch_rad = vehicle_altitude["pitch"]
+    except (ValueError, IndexError, KeyError):
+        return None
+    cos_roll = np.cos(roll_rad)
+    cos_pitch = np.cos(pitch_rad)
+    tilt_array = np.arccos(cos_roll * cos_pitch)
+    max_tilt_angle = np.rad2deg(np.max(tilt_array))
+    return max_tilt_angle
 
+print(get_max_tilt_angle(log, px4_log))
