@@ -1,20 +1,15 @@
 import pyulog as pu
-import pandas as pd
 from pyulog.px4 import PX4ULog
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from hampel import hampel
 import numpy as np
 from enum import Enum, auto
-file_directory = input("Proszę podać ścieżkę pliku: ")
-if file_directory == "n":
-    file_directory = r"C:\Users\Asus\Downloads\test_strona.ulg"
-log = pu.ULog(file_directory)
-print(log.data_list)
-print(log.msg_info_dict)
-print(log.start_timestamp)
+import webbrowser
+from pathlib import Path
 
+file_directory = r"C:\Users\Asus\Downloads\test_strona.ulg"
+log = pu.ULog(file_directory)
 
 
 class SpeedVariants(Enum):
@@ -196,6 +191,7 @@ class FlightSummary:
         log_start_us = log.start_timestamp
         log_end_us = log.last_timestamp
         log_dur_us = log_end_us - log_start_us
+        log_dur_us = log_dur_us / 1000000
         return log_dur_us
     @staticmethod
     def get_hor_distance(log):
@@ -325,8 +321,3 @@ class FlightSummary:
         max_tilt_angle = np.rad2deg(np.max(tilt_array))
         return max_tilt_angle
 
-
-
-
-result = FlightSummary.get_data(log)
-print("Static data: ", result)
