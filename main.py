@@ -18,15 +18,6 @@ class SpeedVariants(Enum):
     UP = auto() #vertical up speed
     DOWN = auto() #vertical down speed
 
-    @dataclass()
-    class VelocityData:
-        x_velocity: np.ndarray
-        y_velocity: np.ndarray
-        z_velocity: np.ndarray
-        xyz_validation_mask: np.ndarray
-        xy_validation_mask: np.ndarray
-        z_validation_mask: np.ndarray
-        timestamp: np.ndarray
 
 @dataclass()
 class VelocityData:
@@ -73,9 +64,9 @@ class FlightSummary:
     os_ver: str
     estimator: str
     log_start: datetime | str
-    veh_life_us: int
+    veh_life: int
     veh_UUID: str
-    log_dur_us: int | None = None
+    log_dur: str | None = None
     flight_time_s: float | None = None
     hor_distance: float|None = None
     max_altitude_diff: float|None = None
@@ -94,12 +85,10 @@ class FlightSummary:
         soft_ver = log.get_version_info_str()
         os_ver = cls.decode_hex_version((log.msg_info_dict.get("sys_os_ver_release", "Unknown")))
         estimator = px4_log.get_estimator()
-        hi = log.initial_parameters.get("LND_FLIGHT_T_HI", 0)
-        lo = log.initial_parameters.get("LND_FLIGHT_T_LO", 0)
-        veh_life_us = (hi << 32) | (lo & 0xFFFFFFFF)
         airframe = cls.get_airframe(log)
         log_start = cls.get_log_start(log)
-        log_dur_us = cls.get_log_dur(log)
+        log_dur = cls.get_log_dur(log)
+        veh_life = cls.get_vehicle_life(log)
         hor_distance = cls.get_hor_distance(log)
         flight_time_s = cls.get_flight_time(log)
         all_average_speed = cls.get_average_speed(velocity_data)
@@ -114,11 +103,11 @@ class FlightSummary:
             veh_UUID=veh_UUID,
             soft_ver=soft_ver,
             estimator=estimator,
-            veh_life_us=veh_life_us,
+            veh_life=veh_life,
             os_ver=os_ver,
             airframe=airframe,
             log_start=log_start,
-            log_dur_us=log_dur_us,
+            log_dur=log_dur,
             hor_distance=hor_distance,
             all_average_speed=all_average_speed,
             flight_time_s=flight_time_s,
@@ -130,8 +119,8 @@ class FlightSummary:
             max_tilt_angle=max_tilt_angle,
 
         )
-    @classmethod
-    def decode_hex_version(cls, os_ver):
+    @staticmethod
+    def decode_hex_version(os_ver):
         type_dict = {
             0: "dev",
             64: "alpha",
@@ -154,6 +143,29 @@ class FlightSummary:
             return decoded_version
         else:
             return "Unknown"
+
+
+    @staticmethod
+    def format_us_duration(duration_us):
+        duration_s = duration_us / 1000000
+        duration_s = np.round(duration_s, decimals = 3)
+        if duration_s >= 60:
+            min = int(duration_s // 60)
+            sec = np.round(duration_s % 60, decimals = 3)
+            duration = f"{min} minutes {sec} seconds"
+            return duration
+        duration = f"{duration_s} seconds"
+        return duration
+
+    @classmethod
+    def get_vehicle_life(cls, log):
+        hi = log.initial_parameters.get("LND_FLIGHT_T_HI", 0)
+        lo = log.initial_parameters.get("LND_FLIGHT_T_LO", 0)
+        veh_life_us = (hi << 32) | (lo & 0xFFFFFFFF)
+        veh_life = cls.format_us_duration(veh_life_us)
+        return veh_life
+
+
     @classmethod
     def get_airframe(cls, log):
         ID_dict = {
@@ -185,14 +197,15 @@ class FlightSummary:
             log_start = datetime.fromtimestamp(boot_time_us / 1000000, time_zone)
         else:
             log_start = "Unknown"
+        log_start = log_start.replace(microsecond=0)
         return log_start
-    @staticmethod
-    def get_log_dur(log):
+    @classmethod
+    def get_log_dur(cls, log):
         log_start_us = log.start_timestamp
         log_end_us = log.last_timestamp
         log_dur_us = log_end_us - log_start_us
-        log_dur_us = log_dur_us / 1000000
-        return log_dur_us
+        log_dur = cls.format_us_duration(log_dur_us)
+        return log_dur
     @staticmethod
     def get_hor_distance(log):
         try:
@@ -206,8 +219,8 @@ class FlightSummary:
             return distance
         except (IndexError, KeyError):
             return None
-    @staticmethod
-    def get_flight_time(log):
+    @classmethod
+    def get_flight_time(cls, log):
         try:
             landed_array = np.array(log.get_dataset("vehicle_land_detected").data["landed"])
             timestamp_array = np.array(log.get_dataset("vehicle_land_detected").data["timestamp"])
@@ -226,7 +239,8 @@ class FlightSummary:
         state_change_index += 1
         split_arrays = np.split(time_change_array, state_change_index)
         flight_array = np.concatenate(split_arrays[1::2])
-        flight_time = np.sum(flight_array) / 1000000
+        flight_time_us = np.sum(flight_array)
+        flight_time = cls.format_us_duration(flight_time_us)
         return flight_time # unfinished edge cases single sample in air
     @staticmethod
     def get_average_speed(velocity_data):
@@ -239,7 +253,7 @@ class FlightSummary:
         xyz_validation_mask = velocity_data.xyz_validation_mask
         velocity_matrix = np.column_stack((x_velocity, y_velocity, z_velocity))
         if np.size(timestamp) < 2:
-            average_velocity = np.linalg.norm(velocity_matrix, axis=1).item()
+            average_velocity = np.round(np.linalg.norm(velocity_matrix, axis=1).item(), decimals = 3)
             return average_velocity  # only one sample
         interval_mask = xyz_validation_mask[:-1] & xyz_validation_mask[1:]
         time_vector = np.diff(timestamp)
@@ -249,7 +263,7 @@ class FlightSummary:
         time_vector = time_vector[interval_mask]
         if np.size(velocity_matrix_intervals) == 0:
             return None
-        average_speed = np.average(velocity_matrix_intervals, axis=0, weights=time_vector)
+        average_speed = np.round(np.average(velocity_matrix_intervals, axis=0, weights=time_vector), decimals = 3)
         return average_speed
 
     @staticmethod
@@ -263,7 +277,7 @@ class FlightSummary:
                 if np.size(xyz_matrix_valid) == 0:
                     return None
                 speed_array = np.linalg.norm(xyz_matrix_valid, axis=1)
-                max_speed = np.max(speed_array)
+                max_speed = np.round(np.max(speed_array), decimals=3)
                 return max_speed
             case SpeedVariants.HORIZONTAL:
                 xy_matrix = np.column_stack((velocity_data.x_velocity, velocity_data.y_velocity))
@@ -271,21 +285,21 @@ class FlightSummary:
                 if np.size(xy_matrix_valid) == 0:
                     return None
                 speed_array = np.linalg.norm(xy_matrix_valid, axis=1)
-                max_speed = np.max(speed_array)
+                max_speed = np.round(np.max(speed_array), decimals=3)
                 return max_speed
             case SpeedVariants.UP:
                 z_velocity = velocity_data.z_velocity
                 z_velocity_valid = z_velocity[velocity_data.z_validation_mask]
                 if np.size(z_velocity_valid) == 0:
                     return None
-                max_speed = -np.min(z_velocity_valid)
+                max_speed = np.round(-np.min(z_velocity_valid), decimals=3)
                 return max_speed
             case SpeedVariants.DOWN:
                 z_velocity = velocity_data.z_velocity
                 z_velocity_valid = z_velocity[velocity_data.z_validation_mask]
                 if np.size(z_velocity_valid) == 0:
                     return None
-                max_speed = np.max(z_velocity_valid)
+                max_speed = np.round(np.max(z_velocity_valid), decimals=3)
                 return max_speed
             case _:
                 raise ValueError
@@ -303,7 +317,7 @@ class FlightSummary:
             return None
         min_z = np.min(z_valid)
         max_z = np.max(z_valid)
-        max_altitude_diff = max_z - min_z
+        max_altitude_diff = np.round(max_z - min_z, decimals = 3)
         return max_altitude_diff
 
     @staticmethod
@@ -318,6 +332,6 @@ class FlightSummary:
         cos_roll = np.cos(roll_rad)
         cos_pitch = np.cos(pitch_rad)
         tilt_array = np.arccos(cos_roll * cos_pitch)
-        max_tilt_angle = np.rad2deg(np.max(tilt_array))
+        max_tilt_angle = np.round(np.rad2deg(np.max(tilt_array)), decimals=3)
         return max_tilt_angle
 
