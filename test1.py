@@ -47,33 +47,32 @@ def get_log_start(log):
     return log_start
 
 
+for i in range(len(data_array)):
+    print(data_array[i].name)
 
-print(log.get_dataset("vehicle_local_position").data)
 
 import pandas as pd
 from hampel import hampel
 
-# Sample data as a pandas.Series
-data = pd.Series([1.0, 2.0, 3.0, 100.0, 4.0, 5.0, 6.0])
+class GraphData:
+    def __init__(self):
+        self.lat = None
+        self.lon = None
 
-# Apply the Hampel filter
-result = hampel(data, window_size=3, n_sigma=3.0)
+    def get_graph_data(self, log):
+        try:
+            vehicle_global_position = log.get_dataset("vehicle_global_position").data
+            self.lat = vehicle_global_position["lat"]
+            self.lon = vehicle_global_position["lon"]
+        except (ValueError, IndexError, KeyError):
+            return None
 
-print(result.filtered_data)
+vehicle_global_position = log.get_dataset("vehicle_global_position").data["timestamp"]
+print(vehicle_global_position)
 
 
-def get_max_tilt_angle(log, px4_log):
-    try:
-        px4_log.add_roll_pitch_yaw()
-        vehicle_altitude = log.get_dataset("vehicle_attitude").data
-        roll_rad = vehicle_altitude["roll"]
-        pitch_rad = vehicle_altitude["pitch"]
-    except (ValueError, IndexError, KeyError):
-        return None
-    cos_roll = np.cos(roll_rad)
-    cos_pitch = np.cos(pitch_rad)
-    tilt_array = np.arccos(cos_roll * cos_pitch)
-    max_tilt_angle = np.rad2deg(np.max(tilt_array))
-    return max_tilt_angle
 
-print(get_max_tilt_angle(log, px4_log))
+
+
+
+

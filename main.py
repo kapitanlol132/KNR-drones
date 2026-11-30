@@ -335,3 +335,18 @@ class FlightSummary:
         max_tilt_angle = np.round(np.rad2deg(np.max(tilt_array)), decimals=3)
         return max_tilt_angle
 
+
+class GraphData:
+    def __init__(self):
+        self.lat = None
+        self.lon = None
+        self.lat_lon_matrix = None
+
+    def get_graph_data(self, log):
+        try:
+            vehicle_global_position = log.get_dataset("vehicle_global_position").data
+            self.lat = vehicle_global_position["lat"]
+            self.lon = vehicle_global_position["lon"]
+            self.lat_lon_matrix = np.column_stack((self.lat, self.lon))
+        except (ValueError, IndexError, KeyError):
+            return None
