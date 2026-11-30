@@ -53,26 +53,29 @@ for i in range(len(data_array)):
 
 import pandas as pd
 from hampel import hampel
-
-class GraphData:
-    def __init__(self):
-        self.lat = None
-        self.lon = None
-
-    def get_graph_data(self, log):
-        try:
-            vehicle_global_position = log.get_dataset("vehicle_global_position").data
-            self.lat = vehicle_global_position["lat"]
-            self.lon = vehicle_global_position["lon"]
-        except (ValueError, IndexError, KeyError):
-            return None
-
-vehicle_global_position = log.get_dataset("vehicle_global_position").data["timestamp"]
-print(vehicle_global_position)
+import plotly as pl
+import plotly.graph_objects as go
 
 
-
-
-
+def test_map(log):
+    x = log.get_dataset("vehicle_local_position").data["x"]
+    y = log.get_dataset("vehicle_local_position").data["y"]
+    z = log.get_dataset("vehicle_local_position").data["z"]
+    fig = go.Figure(go.Scatter(
+        x=x,
+        y=y,
+        mode="lines+markers",
+        marker=dict(size=5,
+                    color=-z,
+                    colorscale=["#05fa77", "#fa0509"],
+                    showscale=True,
+                    colorbar=dict(title="z value")
+                    ),
+        line=dict(width=5,
+                  color="white",
+                  ),
+    ))
+    fig.show(renderer="browser")
+test_map(log)
 
 
