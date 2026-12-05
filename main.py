@@ -338,15 +338,23 @@ class FlightSummary:
 
 class GraphData:
     def __init__(self):
-        self.lat = None
-        self.lon = None
-        self.lat_lon_matrix = None
+        self.x = None
+        self.y = None
+        self.z = None #array of values setting the colour from colour_range
+        self.colour_range = None #a tuple with a pair of colour scale (c_min, c_max)
+    def get_xyz(self, log, dataset, x_field, y_field, z_field=None, colour_range=None):
+        data = log.get_dataset(dataset).data
+        x = data[x_field]
+        y = data[y_field]
+        if z_field is not None:
+            z = data[z_field]
+        else:
+            z = None
+        self.x = x
+        self.y = y
+        self.z = z
+        self.colour_range = colour_range
 
-    def get_graph_data(self, log):
-        try:
-            vehicle_global_position = log.get_dataset("vehicle_global_position").data
-            self.lat = vehicle_global_position["lat"]
-            self.lon = vehicle_global_position["lon"]
-            self.lat_lon_matrix = np.column_stack((self.lat, self.lon))
-        except (ValueError, IndexError, KeyError):
-            return None
+
+
+
