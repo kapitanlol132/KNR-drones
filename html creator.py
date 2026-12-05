@@ -91,8 +91,7 @@ log = pu.ULog(get_file_path())
 # create_html_rapport(log, output_path)
 
 
-def create_plotly_graph(log, dataset, x_field, y_field, output_path, z_field=None, colour_range=None):
-    graph_path = output_path / f"{dataset}_graph.html"
+def create_plotly_trace(log, dataset, x_field, y_field, output_path, z_field=None, colour_range=None):
     graph_data = GraphData()
     graph_data.get_xyz(log, dataset, x_field, y_field, z_field, colour_range)
     x = graph_data.x
@@ -103,7 +102,7 @@ def create_plotly_graph(log, dataset, x_field, y_field, output_path, z_field=Non
         else:
             colour_range = graph_data.colour_range
     z = graph_data.z
-    fig = go.Figure(go.Scatter(
+    trace = go.Scatter(
         x=x,
         y=y,
         mode="lines+markers",
@@ -117,11 +116,26 @@ def create_plotly_graph(log, dataset, x_field, y_field, output_path, z_field=Non
         line=dict(width=5,
                   color="white" if z is not None else "red",
                   ),
-    ))
+    )
+    return trace
+
+def create_plotly_graph(graph_name:str, trace_dict, ):
+    graph_path = output_path / f"{graph_name}_graph.html"
+    fig = go.Figure()
+    counter = 0
+    for trace_name, trace in trace_dict.items():
+        trace.line.color = px.colors.qualitative.Safe[counter]
+        trace.name = trace_name
+        fig.add_trace(trace)
+        counter += 1
+    fig.update_layout(showlegend=True)
     fig.write_html(graph_path)
 
-
-
-create_plotly_graph(log, "vehicle_local_position", "x", "y", output_path)
-
+create_plotly_graph(
+    "bigger",
+    {
+        "global": create_plotly_trace(log, "vehicle_global_position", "lat", "lon", output_path),
+        "local": create_plotly_trace(log, "vehicle_local_position", "x", "y", output_path)
+    }
+)
 
