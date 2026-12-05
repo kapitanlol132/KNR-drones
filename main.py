@@ -342,14 +342,16 @@ class GraphData:
         self.y = None
         self.z = None #array of values setting the colour from colour_range
         self.colour_range = None #a tuple with a pair of colour scale (c_min, c_max)
-    def get_xyz(self, log, dataset, x_field, y_field, z_field=None, colour_range=None):
+    def get_xyz(self, log, dataset, hor_field, ver_field, colour_field=None, colour_range=None):
         data = log.get_dataset(dataset).data
-        x = data[x_field]
-        y = data[y_field]
-        if z_field is not None:
-            z = data[z_field]
+        x = data[hor_field]
+        y = data[ver_field]
+        if colour_field is not None:
+            z = data[colour_field]
         else:
             z = None
+        if hor_field == "timestamp":
+            x = x / 1000000
         self.x = x
         self.y = y
         self.z = z

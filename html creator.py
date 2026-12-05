@@ -89,7 +89,7 @@ log = pu.ULog(get_file_path())
 
 
 
-def create_plotly_trace(log, x_field, y_field, z_field=None, dataset=None, colour_range=None):
+def create_plotly_trace(log, x_field, y_field, z_field=None, dataset=None, colour_range=None, x_diff=False, y_diff=False):
     if dataset is not None:
         graph_data = GraphData()
         graph_data.get_xyz(log, dataset, x_field, y_field, z_field, colour_range)
@@ -103,23 +103,24 @@ def create_plotly_trace(log, x_field, y_field, z_field=None, dataset=None, colou
     if z_field is not None:
         if colour_range is None:
             colour_range = "Cividis"
-        elif dataset is not None:
-            colour_range = graph_data.colour_range
-        trace = go.Scatter(
-            x=x,
-            y=y,
-        mode="lines+markers",
-        marker=dict(
-            size=5,
-            color=z,
-            colorscale=colour_range,
-            reversescale=True,
-            showscale=(z is not None),
-            colorbar=dict(title="z value") if z is not None else None
-        ),
-        line=dict(width=5,
-                  color="white" if z is not None else "red",
-                  ),
+    if diff_array is True: #changes arrays to differences of values
+        x = np.diff(x)
+        y = np.diff(y)
+    trace = go.Scatter(
+        x=x,
+        y=y,
+    mode="lines+markers",
+    marker=dict(
+        size=5,
+        color=z,
+        colorscale=colour_range,
+        reversescale=True,
+        showscale=(z is not None),
+        colorbar=dict(title="z value") if z is not None else None
+    ),
+    line=dict(width=5,
+              color="white" if z is not None else "red",
+              ),
     )
     return trace
 
@@ -155,14 +156,32 @@ def convert_gps_to_coords(log):
     gps_x = (lat - ref_lat[0]) * 111194.9266
     gps_y = (lon - ref_lon[0]) * 111319.49 * np.cos(np.deg2rad(ref_lat[0]))
     gps_z = -(alt - ref_alt[0])
-    return gps_x, gps_y, gps_z
+    return gps_y, gps_x, gps_z
+
+
 
 
 create_plotly_graph(
     "position",
     {
-        "estimated": create_plotly_trace(log, "x", "y", "z", "vehicle_local_position"),
+        "estimated": create_plotly_trace(log, "y", "x", "z", "vehicle_local_position"),
         "gps": create_plotly_trace(log, *convert_gps_to_coords(log)),
+    }
+)
+
+create_plotly_graph(
+    "Altitude_estimate",
+    {
+        "gps_altitude": create_plotly_trace(log, "timestamp", "altitude_msl_m", dataset="vehicle_gps_position"),
+        "barometer_altitude": create_plotly_trace(log, "timestamp", "baro_alt_meter", dataset="vehicle_air_data"),
+    }
+)
+
+create_plotly_graph(
+    "Altitude_difference_estimate",
+    {
+        "gps_altitude_difference": create_plotly_trace(log, "timestamp", "altitude_msl_m", dataset="vehicle_gps_position", diff_array=True),
+        "barometer_altitude_difference": create_plotly_trace(log, "timestamp", "baro_alt_meter", dataset="vehicle_air_data", diff_array=True),
     }
 )
 
