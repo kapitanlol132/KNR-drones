@@ -41,8 +41,8 @@ def create_html_rapport(log, output_path):
 def create_flight_graph(log, output_path):
     graph_path = output_path / "flight_graph.html"
     graph_data = GraphData()
-    graph_data.get_lat_lon(log)
-    coords = graph_data.lat_lon_matrix
+    graph_data.get_xyz(log, "vehicle_global_position", "lat", "lon")
+    coords = np.column_stack((graph_data.x, graph_data.y))
     scale_margin = "<style> .leaflet-control-scale {margin-bottom: 45px !important; } </style>"
     f_map = fl.Map(location = np.mean(coords, axis=0),
                    max_zoom = 19,
@@ -86,30 +86,34 @@ def create_flight_graph(log, output_path):
 #     fig.write_html(graph_path)
 #
 log = pu.ULog(get_file_path())
-# create_flight_graph(log, output_path)
-# create_simple_graph(log, output_path)
-# create_html_rapport(log, output_path)
 
 
-def create_plotly_trace(log, dataset, x_field, y_field, output_path, z_field=None, colour_range=None):
-    graph_data = GraphData()
-    graph_data.get_xyz(log, dataset, x_field, y_field, z_field, colour_range)
-    x = graph_data.x
-    y = graph_data.y
+
+def create_plotly_trace(log, x_field, y_field, z_field=None, dataset=None, colour_range=None):
+    if dataset is not None:
+        graph_data = GraphData()
+        graph_data.get_xyz(log, dataset, x_field, y_field, z_field, colour_range)
+        x = graph_data.x
+        y = graph_data.y
+        z = graph_data.z
+    else:
+        x=x_field
+        y=y_field
+        z=z_field
     if z_field is not None:
         if colour_range is None:
-            colour_range = ["#05fa77", "#fa0509"]
-        else:
+            colour_range = "Cividis"
+        elif dataset is not None:
             colour_range = graph_data.colour_range
-    z = graph_data.z
-    trace = go.Scatter(
-        x=x,
-        y=y,
+        trace = go.Scatter(
+            x=x,
+            y=y,
         mode="lines+markers",
         marker=dict(
             size=5,
             color=z,
             colorscale=colour_range,
+            reversescale=True,
             showscale=(z is not None),
             colorbar=dict(title="z value") if z is not None else None
         ),
@@ -126,16 +130,41 @@ def create_plotly_graph(graph_name:str, trace_dict, ):
     for trace_name, trace in trace_dict.items():
         trace.line.color = px.colors.qualitative.Safe[counter]
         trace.name = trace_name
+        if counter > 0:
+            trace.marker.showscale = False
         fig.add_trace(trace)
         counter += 1
-    fig.update_layout(showlegend=True)
+    fig.update_layout(
+        showlegend=True,
+        legend=dict(x=0.01, y=0.99, bgcolor="white"),
+    )
     fig.write_html(graph_path)
 
+
+def convert_gps_to_coords(log):
+    vehicle_global_position = log.get_dataset("vehicle_gps_position").data
+    lat = vehicle_global_position["latitude_deg"]
+    lon = vehicle_global_position["longitude_deg"]
+    alt = vehicle_global_position["altitude_msl_m"]
+
+    vehicle_local_position = log.get_dataset("vehicle_local_position").data
+    ref_lat = vehicle_local_position["ref_lat"]
+    ref_lon = vehicle_local_position["ref_lon"]
+    ref_alt = vehicle_local_position["ref_alt"]
+
+    gps_x = (lat - ref_lat[0]) * 111194.9266
+    gps_y = (lon - ref_lon[0]) * 111319.49 * np.cos(np.deg2rad(ref_lat[0]))
+    gps_z = -(alt - ref_alt[0])
+    return gps_x, gps_y, gps_z
+
+
 create_plotly_graph(
-    "bigger",
+    "position",
     {
-        "global": create_plotly_trace(log, "vehicle_global_position", "lat", "lon", output_path),
-        "local": create_plotly_trace(log, "vehicle_local_position", "x", "y", output_path)
+        "estimated": create_plotly_trace(log, "x", "y", "z", "vehicle_local_position"),
+        "gps": create_plotly_trace(log, *convert_gps_to_coords(log)),
     }
 )
 
+create_flight_graph(log, output_path)
+create_html_rapport(log, output_path)

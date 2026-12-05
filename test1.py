@@ -76,6 +76,18 @@ def test_map(log):
                   ),
     ))
     fig.show(renderer="browser")
-test_map(log)
 
+
+lat = log.get_dataset("vehicle_gps_position").data["latitude_deg"]
+lon = log.get_dataset("vehicle_gps_position").data["longitude_deg"]
+alt = log.get_dataset("vehicle_gps_position").data["altitude_msl_m"]
+
+ref_lat = log.get_dataset("vehicle_local_position").data["ref_lat"]
+ref_lon = log.get_dataset("vehicle_local_position").data["ref_lon"]
+ref_alt = log.get_dataset("vehicle_local_position").data["ref_alt"]
+
+gps_x = (lat - ref_lat[0]) * 111194.9266
+gps_y = (lon - ref_lon[0]) * 111194.9266 * (ref_lat[0] * 0.01745329252)
+gps_z = -(alt - ref_alt[0])
+print(gps_x, gps_y, gps_z)
 
