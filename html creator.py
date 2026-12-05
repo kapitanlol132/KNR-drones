@@ -7,7 +7,23 @@ import plotly.graph_objects as go
 import plotly.express as px
 import jinja2 as ji
 import pandas as pd
-from main import FlightSummary, log, GraphData
+from main import FlightSummary, GraphData
+import tkinter as tk
+from tkinter import filedialog
+import pyulog as pu
+
+
+
+
+def get_file_path():
+    root = tk.Tk()
+    path = filedialog.askopenfilename(
+        title="choose the ulog file",
+        filetypes=[("ULG files", "*.ulg")],
+    )
+    if path:
+        return path
+
 
 output_path = Path(__file__).resolve().parent / "output"
 
@@ -70,6 +86,7 @@ def create_simple_graph(log, output_path):
     ))
     fig.write_html(graph_path)
 
+log = pu.ULog(get_file_path())
 create_flight_graph(log, output_path)
 create_simple_graph(log, output_path)
 create_html_rapport(log, output_path)

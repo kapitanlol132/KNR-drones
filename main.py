@@ -8,8 +8,8 @@ from enum import Enum, auto
 import webbrowser
 from pathlib import Path
 
-file_directory = r"C:\Users\Asus\Downloads\test_strona.ulg"
-log = pu.ULog(file_directory)
+
+
 
 
 class SpeedVariants(Enum):
