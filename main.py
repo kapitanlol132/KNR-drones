@@ -191,8 +191,11 @@ class FlightSummary:
         return airframe
     @staticmethod
     def get_log_start(log):
-        time_zone = ZoneInfo("Europe/Warsaw")
-        boot_time_us = log.msg_info_dict.get("boot_time_utc_us", "Unknown")
+        try:
+            time_zone = ZoneInfo("Europe/Warsaw")
+            boot_time_us = log.msg_info_dict.get("boot_time_utc_us", "Unknown")
+        except (ValueError, KeyError, IndexError):
+            return None
         if boot_time_us != "Unknown":
             log_start = datetime.fromtimestamp(boot_time_us / 1000000, time_zone)
         else:
@@ -222,7 +225,7 @@ class FlightSummary:
     @classmethod
     def get_flight_time(cls, log):
         try:
-            landed_array = np.array(log.get_dataset("vehicle_land_detected").data["landed"])
+            landed_array = np.array(log.get_dataset("vehicle_land_detected").data["landed"]).astype(np.int8)
             timestamp_array = np.array(log.get_dataset("vehicle_land_detected").data["timestamp"])
         except (IndexError, KeyError):
             return None
@@ -335,27 +338,6 @@ class FlightSummary:
         max_tilt_angle = np.round(np.rad2deg(np.max(tilt_array)), decimals=3)
         return max_tilt_angle
 
-
-class GraphData:
-    def __init__(self):
-        self.x = None
-        self.y = None
-        self.z = None #array of values setting the colour from colour_range
-        self.colour_range = None #a tuple with a pair of colour scale (c_min, c_max)
-    def get_xyz(self, log, dataset, hor_field, ver_field, colour_field=None, colour_range=None):
-        data = log.get_dataset(dataset).data
-        x = data[hor_field]
-        y = data[ver_field]
-        if colour_field is not None:
-            z = data[colour_field]
-        else:
-            z = None
-        if hor_field == "timestamp":
-            x = x / 1000000
-        self.x = x
-        self.y = y
-        self.z = z
-        self.colour_range = colour_range
 
 
 

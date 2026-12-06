@@ -7,7 +7,7 @@ import plotly.graph_objects as go
 import plotly.express as px
 import jinja2 as ji
 import pandas as pd
-from main import FlightSummary, GraphData
+from main import FlightSummary
 import tkinter as tk
 from tkinter import filedialog
 import pyulog as pu
@@ -15,14 +15,90 @@ import pyulog as pu
 output_path = Path(__file__).resolve().parent / "output"
 
 
+class GraphData:
+    def __init__(self, x, y, z, colour_range, colour_meaning):
+        self.x = x
+        self.y = y
+        self.z = z #array of values setting the colour from colour_range
+        self.colour_range = colour_range #a named colour scale
+        self.colour_meaning = colour_meaning
+
+    @classmethod
+    def from_dataset(cls, log, dataset, hor_field, ver_field, colour_field=None, colour_range=None):
+        data = log.get_dataset(dataset).data
+        x = data[hor_field]
+        y = data[ver_field]
+        colour_meaning = colour_field
+        if colour_field is not None:
+            z = data[colour_field]
+            if colour_range is None:
+                colour_range = "Cividis"
+        else:
+            z = None
+        if hor_field == "timestamp":
+            x = x.astype(np.int64)
+            start_time = log.start_timestamp
+            x = x - start_time
+            x = x / 1000000
+        return cls(
+            x=x,
+            y=y,
+            z=z,
+            colour_range=colour_range,
+            colour_meaning=colour_meaning,
+        )
+
+    @classmethod
+    def from_array(cls, hor_array, ver_array, colour_values=None, colour_range=None, colour_label=None):
+        x = hor_array
+        y = ver_array
+        z = colour_values
+        if colour_values is not None:
+            colour_meaning = colour_label
+            if colour_range is None:
+                colour_range = "Cividis"
+        else:
+            colour_meaning = None
+        return cls(
+            x=x,
+            y=y,
+            z=z,
+            colour_range=colour_range,
+            colour_meaning=colour_meaning,
+        )
+
+    def create_plotly_trace(self):
+        trace = go.Scatter(
+            x=self.x,
+            y=self.y,
+            mode="lines+markers",
+            marker=dict(
+                size=5,
+                color=self.z,
+                colorscale=self.colour_range,
+                reversescale=True,
+                showscale=(self.z is not None),
+                colorbar=dict(title="z value") if self.z is not None else None
+            ),
+            line=dict(width=5,
+                      color="white" if self.z is not None else "red",
+                      ),
+        )
+        return trace
+
+
 def get_file_path():
     root = tk.Tk()
-    path = filedialog.askopenfilename(
-        title="choose the ulog file",
-        filetypes=[("ULG files", "*.ulg")],
-    )
-    if path:
-        return path
+    root.withdraw()
+    while True:
+        path = filedialog.askopenfilename(
+            title="choose the ulog file",
+            filetypes=[("ULG files", "*.ulg")],
+        )
+        if path:
+            return path
+
+log = pu.ULog(get_file_path())
 
 def create_html_rapport(log, output_path):
     rapport_path = output_path / "output.html"
@@ -40,8 +116,7 @@ def create_html_rapport(log, output_path):
 
 def create_flight_graph(log, output_path):
     graph_path = output_path / "flight_graph.html"
-    graph_data = GraphData()
-    graph_data.get_xyz(log, "vehicle_global_position", "lat", "lon")
+    graph_data = GraphData.from_dataset(log, "vehicle_global_position", "lat", "lon")
     coords = np.column_stack((graph_data.x, graph_data.y))
     scale_margin = "<style> .leaflet-control-scale {margin-bottom: 45px !important; } </style>"
     f_map = fl.Map(location = np.mean(coords, axis=0),
@@ -61,68 +136,6 @@ def create_flight_graph(log, output_path):
     f_map.fit_bounds(f_map.get_bounds())
     f_map.save(graph_path)
 
-
-# def create_simple_graph(log, output_path):
-#     graph_path = output_path / "simple_graph.html"
-#     graph_data = GraphData
-#     graph_data.get_graph_data(log)
-#     x = graph_data["x"]
-#     y = log.get_dataset("vehicle_local_position").data["y"]
-#     z = log.get_dataset("vehicle_local_position").data["z"]
-#     fig = go.Figure(go.Scatter(
-#         x=y,
-#         y=x,
-#         mode="lines+markers",
-#         marker=dict(size=5,
-#                     color=-z,
-#                     colorscale=["#05fa77", "#fa0509"],
-#                     showscale=True,
-#                     colorbar=dict(title="-z value")
-#                     ),
-#         line=dict(width=5,
-#                   color="white",
-#                   ),
-#     ))
-#     fig.write_html(graph_path)
-#
-log = pu.ULog(get_file_path())
-
-
-
-def create_plotly_trace(log, x_field, y_field, z_field=None, dataset=None, colour_range=None, x_diff=False, y_diff=False):
-    if dataset is not None:
-        graph_data = GraphData()
-        graph_data.get_xyz(log, dataset, x_field, y_field, z_field, colour_range)
-        x = graph_data.x
-        y = graph_data.y
-        z = graph_data.z
-    else:
-        x=x_field
-        y=y_field
-        z=z_field
-    if z_field is not None:
-        if colour_range is None:
-            colour_range = "Cividis"
-    if diff_array is True: #changes arrays to differences of values
-        x = np.diff(x)
-        y = np.diff(y)
-    trace = go.Scatter(
-        x=x,
-        y=y,
-    mode="lines+markers",
-    marker=dict(
-        size=5,
-        color=z,
-        colorscale=colour_range,
-        reversescale=True,
-        showscale=(z is not None),
-        colorbar=dict(title="z value") if z is not None else None
-    ),
-    line=dict(width=5,
-              color="white" if z is not None else "red",
-              ),
-    )
-    return trace
 
 def create_plotly_graph(graph_name:str, trace_dict, ):
     graph_path = output_path / f"{graph_name}_graph.html"
@@ -159,31 +172,39 @@ def convert_gps_to_coords(log):
     return gps_y, gps_x, gps_z
 
 
-
-
 create_plotly_graph(
     "position",
     {
-        "estimated": create_plotly_trace(log, "y", "x", "z", "vehicle_local_position"),
-        "gps": create_plotly_trace(log, *convert_gps_to_coords(log)),
+        "estimated": GraphData.from_dataset(log, "vehicle_local_position", "y", "x", "z").create_plotly_trace(),
+        "gps": GraphData.from_array(*convert_gps_to_coords(log)).create_plotly_trace()
     }
 )
 
 create_plotly_graph(
-    "Altitude_estimate",
+    "altitude_estimate",
     {
-        "gps_altitude": create_plotly_trace(log, "timestamp", "altitude_msl_m", dataset="vehicle_gps_position"),
-        "barometer_altitude": create_plotly_trace(log, "timestamp", "baro_alt_meter", dataset="vehicle_air_data"),
+        "gps_altitude": GraphData.from_dataset(log, "vehicle_gps_position", "timestamp", "altitude_msl_m").create_plotly_trace(),
+        "barometer_altitude": GraphData.from_dataset(log, "vehicle_air_data", "timestamp", "baro_alt_meter").create_plotly_trace()
     }
 )
 
-create_plotly_graph(
-    "Altitude_difference_estimate",
-    {
-        "gps_altitude_difference": create_plotly_trace(log, "timestamp", "altitude_msl_m", dataset="vehicle_gps_position", diff_array=True),
-        "barometer_altitude_difference": create_plotly_trace(log, "timestamp", "baro_alt_meter", dataset="vehicle_air_data", diff_array=True),
-    }
-)
+def alt_diff_est_graph(log):
+    gps_alt_diff = GraphData.from_dataset(log, "vehicle_gps_position", "timestamp", "altitude_msl_m")
+    gps_alt_diff.y = gps_alt_diff.y - gps_alt_diff.y[0]
+    gps_alt_diff.x = gps_alt_diff.x
+    bar_alt_diff = GraphData.from_dataset(log, "vehicle_air_data", "timestamp", "baro_alt_meter")
+    bar_alt_diff.y = bar_alt_diff.y - bar_alt_diff.y[0]
+    bar_alt_diff.x = bar_alt_diff.x
+    create_plotly_graph(
+        "altitude_difference_estimate",
+        {
+            "gps_altitude_difference": gps_alt_diff.create_plotly_trace(),
+            "barometer_altitude_difference": bar_alt_diff.create_plotly_trace(),
+        }
+    )
 
+
+
+alt_diff_est_graph(log)
 create_flight_graph(log, output_path)
 create_html_rapport(log, output_path)
