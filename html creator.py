@@ -10,6 +10,7 @@ import pandas as pd
 from main import FlightSummary
 import tkinter as tk
 from tkinter import filedialog
+from tkinterdnd2 import TkinterDnD, DND_FILES
 import pyulog as pu
 from pyulog.px4 import PX4ULog
 from tsdownsample import MinMaxLTTBDownsampler
@@ -96,18 +97,6 @@ class GraphData:
         if self.z is not None:
             self.z = self.z[index]
         return self
-
-
-def get_file_path():
-    root = tk.Tk()
-    root.withdraw()
-    while True:
-        path = filedialog.askopenfilename(
-            title="choose the ulog file",
-            filetypes=[("ULG files", "*.ulg")],
-        )
-        if path:
-            return path
 
 def create_html_rapport(log, output_path):
     rapport_path = output_path / "output.html"
@@ -362,9 +351,9 @@ def cpu_ram_load(log, output_path):
 
 
 
-def start_rapport():
+def run_rapport(path):
     output_path = Path(__file__).resolve().parent / "output"
-    log = pu.ULog(get_file_path())
+    log = pu.ULog(path)
     px4_log = PX4ULog(log)
     alt_diff_est_graph(log, output_path)
     create_flight_graph(log, output_path)
@@ -390,4 +379,31 @@ def start_rapport():
     cpu_ram_load(log, output_path)
     create_html_rapport(log, output_path)
 
-start_rapport()
+def start_rapport():
+    root = TkinterDnD.Tk()
+    root.title("ULog report")
+    root.geometry("400x200")
+    drop_zone = tk.Label(root, text="Drop .ulg file here\nor click to choose", relief="groove")
+    drop_zone.pack(fill="both", expand=True, padx=20, pady=20)
+
+    def on_drop(event):
+        path = root.tk.splitlist(event.data)[0]
+        root.destroy()
+        run_rapport(path)
+
+    def on_click(event):
+        path = filedialog.askopenfilename(
+            title="choose the ulog file",
+            filetypes=[("ULG files", "*.ulg")],
+        )
+        if path:
+            root.destroy()
+            run_rapport(path)
+
+    drop_zone.drop_target_register(DND_FILES)
+    drop_zone.dnd_bind("<<Drop>>", on_drop)
+    drop_zone.bind("<Button-1>", on_click)
+    root.mainloop()
+
+if __name__ == "__main__":
+    start_rapport()
