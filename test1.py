@@ -89,5 +89,7 @@ ref_alt = log.get_dataset("vehicle_local_position").data["ref_alt"]
 gps_x = (lat - ref_lat[0]) * 111194.9266
 gps_y = (lon - ref_lon[0]) * 111194.9266 * (ref_lat[0] * 0.01745329252)
 gps_z = -(alt - ref_alt[0])
-print(log.get_dataset("vehicle_air_data").data["baro_alt_meter"])
+
+print(log.get_dataset("vehicle_attitude").data)
+
 
