@@ -63,11 +63,11 @@ class FlightSummary:
     soft_ver: str
     os_ver: str
     estimator: str
-    log_start: datetime | str
-    veh_life: int
+    log_start: datetime | None
+    veh_life: str
     veh_UUID: str
     log_dur: str | None = None
-    flight_time_s: float | None = None
+    flight_time: str | None = None
     hor_distance: float|None = None
     max_altitude_diff: float|None = None
     all_average_speed: float|None = None
@@ -90,7 +90,7 @@ class FlightSummary:
         log_dur = cls.get_log_dur(log)
         veh_life = cls.get_vehicle_life(log)
         hor_distance = cls.get_hor_distance(log)
-        flight_time_s = cls.get_flight_time(log)
+        flight_time = cls.get_flight_time(log)
         all_average_speed = cls.get_average_speed(velocity_data)
         all_max_speed = cls.get_max_speed(velocity_data)
         hor_max_speed = cls.get_max_speed(velocity_data, SpeedVariants.HORIZONTAL)
@@ -110,7 +110,7 @@ class FlightSummary:
             log_dur=log_dur,
             hor_distance=hor_distance,
             all_average_speed=all_average_speed,
-            flight_time_s=flight_time_s,
+            flight_time=flight_time,
             all_max_speed=all_max_speed,
             hor_max_speed=hor_max_speed,
             up_max_speed=up_max_speed,
@@ -191,15 +191,12 @@ class FlightSummary:
         return airframe
     @staticmethod
     def get_log_start(log):
-        try:
-            time_zone = ZoneInfo("Europe/Warsaw")
-            boot_time_us = log.msg_info_dict.get("boot_time_utc_us", "Unknown")
-        except (ValueError, KeyError, IndexError):
-            return None
-        if boot_time_us != "Unknown":
+        time_zone = ZoneInfo("Europe/Warsaw")
+        boot_time_us = log.msg_info_dict.get("boot_time_utc_us", None)
+        if boot_time_us is not None:
             log_start = datetime.fromtimestamp(boot_time_us / 1000000, time_zone)
         else:
-            log_start = "Unknown"
+            return None
         log_start = log_start.replace(microsecond=0)
         return log_start
     @classmethod
@@ -215,8 +212,13 @@ class FlightSummary:
             veh_loc_pos = log.get_dataset("vehicle_local_position").data
             x_array = np.array(veh_loc_pos["x"])
             y_array = np.array(veh_loc_pos["y"])
+            xy_valid = np.array(veh_loc_pos["xy_valid"])
+            xy_validation_mask = xy_valid.astype(bool)
+            xy_validation_mask = xy_validation_mask[:-1] & xy_validation_mask[1:]
             x_vector = np.diff(x_array)
             y_vector = np.diff(y_array)
+            x_vector = x_vector[xy_validation_mask]
+            y_vector = y_vector[xy_validation_mask]
             vector_matrix = np.column_stack((x_vector, y_vector))
             distance = np.sum(np.linalg.norm(vector_matrix, axis=1))
             return distance
@@ -231,7 +233,7 @@ class FlightSummary:
             return None
         state_change_array = np.diff(landed_array)
         if np.all(landed_array == 1):  # if the drone never flies
-            return 0
+            return None
         time_change_array = np.diff(timestamp_array)
         state_change_index = np.nonzero(state_change_array)[0]
         if np.size(state_change_index) == 0:
@@ -255,9 +257,11 @@ class FlightSummary:
         timestamp = velocity_data.timestamp
         xyz_validation_mask = velocity_data.xyz_validation_mask
         velocity_matrix = np.column_stack((x_velocity, y_velocity, z_velocity))
-        if np.size(timestamp) < 2:
+        if np.size(timestamp) == 1:
             average_velocity = np.round(np.linalg.norm(velocity_matrix, axis=1).item(), decimals = 3)
             return average_velocity  # only one sample
+        if np.size(timestamp) < 1:
+            return None
         interval_mask = xyz_validation_mask[:-1] & xyz_validation_mask[1:]
         time_vector = np.diff(timestamp)
         velocity_matrix = np.linalg.norm(velocity_matrix, axis=1)

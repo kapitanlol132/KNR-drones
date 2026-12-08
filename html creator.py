@@ -14,6 +14,7 @@ from tkinterdnd2 import TkinterDnD, DND_FILES
 import pyulog as pu
 from pyulog.px4 import PX4ULog
 from tsdownsample import MinMaxLTTBDownsampler
+from database import save_flight, get_file_hash
 
 class GraphData:
     def __init__(self, x, y, z, colour_range, colour_meaning):
@@ -98,14 +99,18 @@ class GraphData:
             self.z = self.z[index]
         return self
 
-def create_html_rapport(log, output_path):
+def create_html_rapport(summary, output_path):
     rapport_path = output_path / "output.html"
     templates_path = Path(__file__).resolve().parent / "templates"
-    summary = FlightSummary.get_data(log)
     env = ji.Environment(
         loader=ji.FileSystemLoader(templates_path),
         autoescape=ji.select_autoescape(),
     )
+
+    template = env.get_template("template.html")
+    html_content = template.render(summary=summary)
+    rapport_path.write_text(html_content, encoding="utf-8")
+    webbrowser.open(rapport_path.as_uri())
 
     template = env.get_template("template.html")
     html_content = template.render(summary=summary)
