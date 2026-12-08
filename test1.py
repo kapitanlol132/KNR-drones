@@ -90,6 +90,6 @@ gps_x = (lat - ref_lat[0]) * 111194.9266
 gps_y = (lon - ref_lon[0]) * 111194.9266 * (ref_lat[0] * 0.01745329252)
 gps_z = -(alt - ref_alt[0])
 
-print(log.get_dataset("vehicle_attitude").data)
+
 
 

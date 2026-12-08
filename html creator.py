@@ -14,8 +14,6 @@ import pyulog as pu
 from pyulog.px4 import PX4ULog
 from tsdownsample import MinMaxLTTBDownsampler
 
-output_path = Path(__file__).resolve().parent / "output"
-
 class GraphData:
     def __init__(self, x, y, z, colour_range, colour_meaning):
         self.x = x
@@ -87,14 +85,17 @@ class GraphData:
         )
         return trace
 
-    def downsample(self, n_out=2000):
+    def downsample(self, n_out=3000):
         if len(self.x) <= n_out:
-            return
-        index = MinMaxLTTBDownsampler().downsample(self.x, self.y, n_out=n_out)
-        self.x = self.x[index]
-        self.y = self.y[index]
+            return self
+        x = np.ascontiguousarray(self.x)
+        y = np.ascontiguousarray(self.y)
+        index = MinMaxLTTBDownsampler().downsample(x, y, n_out=n_out)
+        self.x = x[index]
+        self.y = y[index]
         if self.z is not None:
             self.z = self.z[index]
+        return self
 
 
 def get_file_path():
@@ -107,9 +108,6 @@ def get_file_path():
         )
         if path:
             return path
-
-log = pu.ULog(get_file_path())
-px4_log = PX4ULog(log)
 
 def create_html_rapport(log, output_path):
     rapport_path = output_path / "output.html"
@@ -182,26 +180,21 @@ def convert_gps_to_coords(log):
     gps_z = -(alt - ref_alt[0])
     return gps_y, gps_x, gps_z
 
+def position_graph(log, output_path):
+    traces ={
+            "estimated": GraphData.from_dataset(log, "vehicle_local_position", "y", "x", "z").create_plotly_trace(False),
+            "gps": GraphData.from_array(*convert_gps_to_coords(log)).create_plotly_trace(False)
+        }
+    create_plotly_graph("position",traces, output_path)
 
-create_plotly_graph(
-    "position",
-    {
-        "estimated": GraphData.from_dataset(log, "vehicle_local_position", "y", "x", "z").create_plotly_trace(False),
-        "gps": GraphData.from_array(*convert_gps_to_coords(log)).create_plotly_trace(False)
-    },
-    output_path,
-)
+def altitude_est_graph(log, output_path):
+    traces = {
+            "gps_altitude": GraphData.from_dataset(log, "vehicle_gps_position", "timestamp", "altitude_msl_m").create_plotly_trace(False),
+            "barometer_altitude": GraphData.from_dataset(log, "vehicle_air_data", "timestamp", "baro_alt_meter").create_plotly_trace(False),}
 
-create_plotly_graph(
-    "altitude_estimate",
-    {
-        "gps_altitude": GraphData.from_dataset(log, "vehicle_gps_position", "timestamp", "altitude_msl_m").create_plotly_trace(False),
-        "barometer_altitude": GraphData.from_dataset(log, "vehicle_air_data", "timestamp", "baro_alt_meter").create_plotly_trace(False)
-    },
-    output_path,
-)
+    create_plotly_graph("altitude_estimate",traces, output_path)
 
-def alt_diff_est_graph(log):
+def alt_diff_est_graph(log, output_path):
     gps_alt_diff = GraphData.from_dataset(log, "vehicle_gps_position", "timestamp", "altitude_msl_m")
     gps_alt_diff.y = gps_alt_diff.y - gps_alt_diff.y[0]
     gps_alt_diff.x = gps_alt_diff.x
@@ -211,8 +204,8 @@ def alt_diff_est_graph(log):
     create_plotly_graph(
         "altitude_difference_estimate",
         {
-            "gps_altitude_difference": gps_alt_diff.create_plotly_trace(),
-            "barometer_altitude_difference": bar_alt_diff.create_plotly_trace(),
+            "gps_altitude_difference": gps_alt_diff.downsample().create_plotly_trace(),
+            "barometer_altitude_difference": bar_alt_diff.downsample().create_plotly_trace(),
         },
         output_path,
     )
@@ -251,78 +244,150 @@ def angle_rate_graph(log, output_path, angle:str):
         output_path,
     )
 
-create_plotly_graph("local_x_position",
-                    {
-                        "x": GraphData.from_dataset(log, "vehicle_local_position", "timestamp", "x").create_plotly_trace(),},
-                    output_path)
-create_plotly_graph("local_y_position",
-                    {
-                        "y": GraphData.from_dataset(log, "vehicle_local_position", "timestamp", "y").create_plotly_trace(),},
-                    output_path)
+def locations_graph(log, output_path, location:str):
+    trace_x ={"x": GraphData.from_dataset(log, "vehicle_local_position", "timestamp", "x").downsample().create_plotly_trace(),}
+    trace_y = {"y": GraphData.from_dataset(log, "vehicle_local_position", "timestamp", "y").downsample().create_plotly_trace(),}
+    trace_z = {"z": GraphData.from_dataset(log, "vehicle_local_position", "timestamp", "z").downsample().create_plotly_trace(),}
 
-create_plotly_graph("local_z_position",
-                    {
-                        "z": GraphData.from_dataset(log, "vehicle_local_position", "timestamp", "z").create_plotly_trace(),},
-                    output_path)
+    create_plotly_graph("local_x_position", trace_x ,output_path)
+    create_plotly_graph("local_y_position",trace_y, output_path)
+    create_plotly_graph("local_z_position", trace_z, output_path)
 
-create_plotly_graph("velocity",
-                    {
-                        "x_velocity": GraphData.from_dataset(log, "vehicle_local_position", "timestamp", "vx").create_plotly_trace(),
-                        "y_velocity": GraphData.from_dataset(log, "vehicle_local_position", "timestamp", "vy").create_plotly_trace(),
-                        "z_velocity": GraphData.from_dataset(log, "vehicle_local_position", "timestamp", "vz").create_plotly_trace(),},
-                    output_path)
+def velocity_graph(log, output_path):
+    traces = {
+        "x_velocity": GraphData.from_dataset(log, "vehicle_local_position", "timestamp", "vx").downsample().create_plotly_trace(),
+        "y_velocity": GraphData.from_dataset(log, "vehicle_local_position", "timestamp", "vy").downsample().create_plotly_trace(),
+        "z_velocity": GraphData.from_dataset(log, "vehicle_local_position", "timestamp", "vz").downsample().create_plotly_trace(),}
 
-create_plotly_graph("power",
-                    {
-                        "battery_voltage": GraphData.from_dataset(log, "battery_status", "timestamp", "voltage_v").create_plotly_trace(),
-                        "battery_current": GraphData.from_dataset(log, "battery_status", "timestamp", "current_a").create_plotly_trace(),
-                        "discharged_amount": GraphData.from_dataset(log, "battery_status", "timestamp", "discharged_mah").create_plotly_trace(),
-                        "battery_remaining": GraphData.from_dataset(log, "battery_status", "timestamp", "remaining").create_plotly_trace(),
-                        "ocv_estimate": GraphData.from_dataset(log, "battery_status", "timestamp", "ocv_estimate_filtered").create_plotly_trace(),},
-                    output_path)
+    create_plotly_graph("velocity", traces, output_path)
+
+def power_graph(log, output_path):
+    traces = {
+        "battery_voltage": GraphData.from_dataset(log, "battery_status", "timestamp", "voltage_v").create_plotly_trace(),
+        "battery_current": GraphData.from_dataset(log, "battery_status", "timestamp", "current_a").create_plotly_trace(),
+        "discharged_amount": GraphData.from_dataset(log, "battery_status", "timestamp", "discharged_mah").create_plotly_trace(),
+        "battery_remaining": GraphData.from_dataset(log, "battery_status", "timestamp", "remaining").create_plotly_trace(),
+        "ocv_estimate": GraphData.from_dataset(log, "battery_status", "timestamp", "ocv_estimate_filtered").create_plotly_trace(),}
+
+    create_plotly_graph("power",traces ,output_path)
+
+
 
 def manual_control_graph(log, output_path):
     traces = {
-        "roll_Y": GraphData.from_dataset(log, "manual_control_setpoint", "roll").create_plotly_trace(),
-        "pitch_X": GraphData.from_dataset(log, "manual_control_setpoint", "pitch").create_plotly_trace(),
-        "yaw": GraphData.from_dataset(log, "manual_control_setpoint", "yaw").create_plotly_trace(),
-        "throttle": GraphData.from_dataset(log, "manual_control_setpoint", "throttle").create_plotly_trace(),
-        "aux1": GraphData.from_dataset(log, "manual_control_setpoint", "aux1").create_plotly_trace(),
-        "aux2": GraphData.from_dataset(log, "manual_control_setpoint", "aux2").create_plotly_trace(),
-        "flight_mode": GraphData.from_dataset(log, "vehicle_status", "nav_state").create_plotly_trace(),
-        "kill_switch": GraphData.from_dataset(log, "manual_control_switches", "kill_switch").create_plotly_trace(),
+        "roll_Y": GraphData.from_dataset(log, "manual_control_setpoint", "timestamp", "roll").downsample().create_plotly_trace(),
+        "pitch_X": GraphData.from_dataset(log, "manual_control_setpoint", "timestamp", "pitch").downsample().create_plotly_trace(),
+        "yaw": GraphData.from_dataset(log, "manual_control_setpoint", "timestamp", "yaw").downsample().create_plotly_trace(),
+        "throttle": GraphData.from_dataset(log, "manual_control_setpoint", "timestamp", "throttle").downsample().create_plotly_trace(),
+        "aux1": GraphData.from_dataset(log, "manual_control_setpoint", "timestamp", "aux1").downsample().create_plotly_trace(),
+        "aux2": GraphData.from_dataset(log, "manual_control_setpoint", "timestamp", "aux2").downsample().create_plotly_trace(),
+        "flight_mode": GraphData.from_dataset(log, "vehicle_status", "timestamp", "nav_state").downsample().create_plotly_trace(),
+        "kill_switch": GraphData.from_dataset(log, "manual_control_switches", "timestamp", "kill_switch").downsample().create_plotly_trace(),
     }
     create_plotly_graph("manual_control", traces, output_path)
 
 
 def actuator_graph(log, output_path):
     traces = {
-        "roll": GraphData.from_dataset(log, "vehicle_torque_setpoint", "xyz[0]").create_plotly_trace(),
-        "pitch": GraphData.from_dataset(log, "vehicle_torque_setpoint", "xyz[1]").create_plotly_trace(),
-        "yaw": GraphData.from_dataset(log, "vehicle_torque_setpoint", "xyz[2]").create_plotly_trace(),
-        "thrust_down": GraphData.from_dataset(log, "vehicle_thrust_setpoint", "xyz[2]").create_plotly_trace(),
-        "thrust_forward": GraphData.from_dataset(log, "vehicle_thrust_setpoint", "xyz[0]").create_plotly_trace(),
-        "motor_1": GraphData.from_dataset(log, "actuator_motors", "control[0]").create_plotly_trace(),
-        "motor_2": GraphData.from_dataset(log,"actuator_motors", "control[1]").create_plotly_trace(),
-        "motor_3": GraphData.from_dataset(log, "actuator_motors", "control[2]").create_plotly_trace(),
-        "motor_4": GraphData.from_dataset(log, "actuator_motors", "control[3]").create_plotly_trace(),
+        "roll": GraphData.from_dataset(log, "vehicle_torque_setpoint", "timestamp", "xyz[0]").downsample().create_plotly_trace(),
+        "pitch": GraphData.from_dataset(log, "vehicle_torque_setpoint", "timestamp", "xyz[1]").downsample().create_plotly_trace(),
+        "yaw": GraphData.from_dataset(log, "vehicle_torque_setpoint", "timestamp", "xyz[2]").downsample().create_plotly_trace(),
+        "thrust_down": GraphData.from_dataset(log, "vehicle_thrust_setpoint", "timestamp", "xyz[2]").downsample().create_plotly_trace(),
+        "thrust_forward": GraphData.from_dataset(log, "vehicle_thrust_setpoint", "timestamp", "xyz[0]").downsample().create_plotly_trace(),
+        "motor_1": GraphData.from_dataset(log, "actuator_motors", "timestamp", "control[0]").downsample().create_plotly_trace(),
+        "motor_2": GraphData.from_dataset(log, "actuator_motors", "timestamp", "control[1]").downsample().create_plotly_trace(),
+        "motor_3": GraphData.from_dataset(log, "actuator_motors", "timestamp", "control[2]").downsample().create_plotly_trace(),
+        "motor_4": GraphData.from_dataset(log, "actuator_motors", "timestamp", "control[3]").downsample().create_plotly_trace(),
     }
 
     create_plotly_graph("actuators", traces, output_path)
 
+def accel_graph(log, output_path):
+    traces = {
+        "accel_x": GraphData.from_dataset(log, "sensor_combined", "timestamp", "accelerometer_m_s2[0]").downsample().create_plotly_trace(),
+        "accel_y": GraphData.from_dataset(log, "sensor_combined", "timestamp", "accelerometer_m_s2[1]").downsample().create_plotly_trace(),
+        "accel_z": GraphData.from_dataset(log, "sensor_combined", "timestamp", "accelerometer_m_s2[2]").downsample().create_plotly_trace(),
+    }
+    create_plotly_graph("raw_acceleration", traces, output_path)
+
+
+def gyro_graph(log, output_path):
+    traces = {
+        "gyro_x": GraphData.from_dataset(log, "sensor_combined", "timestamp", "gyro_rad[0]").downsample().create_plotly_trace(),
+        "gyro_y": GraphData.from_dataset(log, "sensor_combined", "timestamp", "gyro_rad[1]").downsample().create_plotly_trace(),
+        "gyro_z": GraphData.from_dataset(log, "sensor_combined", "timestamp", "gyro_rad[2]").downsample().create_plotly_trace(),
+    }
+    create_plotly_graph("raw_angular_speed", traces, output_path)
+
+
+def magnetic_field_graph(log, output_path):
+    traces = {
+        "mag_x": GraphData.from_dataset(log, "vehicle_magnetometer", "timestamp", "magnetometer_ga[0]").downsample().create_plotly_trace(),
+        "mag_y": GraphData.from_dataset(log, "vehicle_magnetometer", "timestamp", "magnetometer_ga[1]").downsample().create_plotly_trace(),
+        "mag_z": GraphData.from_dataset(log, "vehicle_magnetometer", "timestamp", "magnetometer_ga[2]").downsample().create_plotly_trace(),
+    }
+    create_plotly_graph("raw_magnetic_field", traces, output_path)
+
+
+def bottom_distance_graph(log, output_path):
+    traces = {
+        "dist_bottom": GraphData.from_dataset(log, "vehicle_local_position", "timestamp", "dist_bottom").downsample().create_plotly_trace(),
+        "dist_bottom_valid": GraphData.from_dataset(log, "vehicle_local_position", "timestamp", "dist_bottom_valid").create_plotly_trace(),
+    }
+    create_plotly_graph("bottom_distance", traces, output_path)
+
+def uncertainty_graph(log, output_path):
+    traces = {
+        "horizontal_position_uncertainty": GraphData.from_dataset(log, "vehicle_gps_position", "timestamp", "eph").create_plotly_trace(),
+        "vertical_position_uncertainty": GraphData.from_dataset(log, "vehicle_gps_position", "timestamp", "epv").create_plotly_trace(),
+        "speed_accuracy": GraphData.from_dataset(log, "vehicle_gps_position", "timestamp", "s_variance_m_s").create_plotly_trace(),
+        "heading_accuracy": GraphData.from_dataset(log, "vehicle_gps_position", "timestamp", "c_variance_rad").create_plotly_trace(),
+        "satellites_used": GraphData.from_dataset(log, "vehicle_gps_position", "timestamp", "satellites_used").create_plotly_trace(),
+    }
+    create_plotly_graph("accuracy", traces, output_path)
+
+def cpu_ram_load(log, output_path):
+    cpu_load = GraphData.from_dataset(log, "cpuload", "timestamp", "load")
+    cpu_load.y = cpu_load.y * 100
+    ram_usage = GraphData.from_dataset(log, "cpuload", "timestamp", "ram_usage")
+    ram_usage.y = ram_usage.y * 100
+    traces = {
+        "cpu_load %": cpu_load.create_plotly_trace(),
+        "ram_usage %": ram_usage.create_plotly_trace(),
+    }
+    create_plotly_graph("cpu_ram_load", traces, output_path)
 
 
 
 
-alt_diff_est_graph(log)
-create_flight_graph(log, output_path)
-create_html_rapport(log, output_path)
-angle_graph(log, px4_log, output_path, "roll")
-angle_graph(log, px4_log, output_path, "pitch")
-angle_graph(log, px4_log, output_path, "yaw")
-angle_rate_graph(log, output_path, "roll")
-angle_rate_graph(log, output_path, "pitch")
-angle_rate_graph(log, output_path, "yaw")
 
-actuator_graph(log, output_path)
-manual_control_graph(log, output_path)
+
+def start_rapport():
+    output_path = Path(__file__).resolve().parent / "output"
+    log = pu.ULog(get_file_path())
+    px4_log = PX4ULog(log)
+    alt_diff_est_graph(log, output_path)
+    create_flight_graph(log, output_path)
+    angle_graph(log, px4_log, output_path, "roll")
+    angle_graph(log, px4_log, output_path, "pitch")
+    angle_graph(log, px4_log, output_path, "yaw")
+    angle_rate_graph(log, output_path, "roll")
+    angle_rate_graph(log, output_path, "pitch")
+    angle_rate_graph(log, output_path, "yaw")
+    actuator_graph(log, output_path)
+    manual_control_graph(log, output_path)
+    accel_graph(log, output_path)
+    gyro_graph(log, output_path)
+    magnetic_field_graph(log, output_path)
+    bottom_distance_graph(log, output_path)
+    uncertainty_graph(log, output_path)
+    altitude_est_graph(log, output_path)
+    position_graph(log, output_path)
+    locations_graph(log, output_path, "x")
+    locations_graph(log, output_path, "y")
+    locations_graph(log, output_path, "z")
+    velocity_graph(log, output_path)
+    cpu_ram_load(log, output_path)
+    create_html_rapport(log, output_path)
+
+start_rapport()
