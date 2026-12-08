@@ -382,13 +382,12 @@ def run_rapport(path):
 def start_rapport():
     root = TkinterDnD.Tk()
     root.title("ULog report")
-    root.geometry("400x200")
+    root.geometry("1000x500")
     drop_zone = tk.Label(root, text="Drop .ulg file here\nor click to choose", relief="groove")
     drop_zone.pack(fill="both", expand=True, padx=20, pady=20)
 
     def on_drop(event):
         path = root.tk.splitlist(event.data)[0]
-        root.destroy()
         run_rapport(path)
 
     def on_click(event):
@@ -397,7 +396,6 @@ def start_rapport():
             filetypes=[("ULG files", "*.ulg")],
         )
         if path:
-            root.destroy()
             run_rapport(path)
 
     drop_zone.drop_target_register(DND_FILES)
