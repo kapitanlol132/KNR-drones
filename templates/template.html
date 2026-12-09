@@ -2,22 +2,20 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Przegląd lotu</title>
+    <title>Flight data</title>
     <link rel="stylesheet" href="../simple-v1.css">
 </head>
 <body>
     <header>
         <nav>
         <a href="output.html">Home</a>
-        <a href="https://claude.ai/new">Mentor</a>
-        <a href="https://gemini.google.com/app?hl=pl">Promotor</a>
-        <a href="https://www.google.com/search?sca_esv=404a6062959aa475&sxsrf=AKL5yDgymyFKkPOCDHVadi5y3iFhuxT1vQ%3A1795465282898&udm=50&fbs=ACAhTvza7ehsqJIydATCWbsd4LbLuw7_qi0M7XyLsaCYMe4pZviMudwvJ26bXpRpjXc9uJ0eXmsxp-Z-D80-DK-V3rO_r42mKGEUBxvYNoRuXR6_PVJkFUlNwxW_ReR8tzUOOiDf4SEyjKAI1vLHnqTacxc7ve4Lysd7_TaKgjmRI01vNtivlAWf5CjgMXB7Fh5AG_r5KdaYo_tSNQa0igJA5Us1AqsDwQ&vsint=&ntc=1&cs=1&sa=X&ved=2ahUKEwix15Kz9Z6YAxVdAxAIHQadMZYQ2J8OegQIFBAD&biw=759&bih=828&dpr=1.25&zs=1">Asystent Promotora</a>
+        <a href="https://github.com/kapitanlol132/KNR-dronesz">Github Repository</a>
     </nav>
-    <h1>Przegląd lotu</h1>
+    <h1>Flight overview</h1>
     </header>
     <main>
         <section>
-            <h2>Podsumowanie lotu</h2>
+            <h2>Flight summary</h2>
             <table>
                 <tr>
                     <td>Airframe:</td>
@@ -86,10 +84,9 @@
             </table>
         </section>
         <section>
-            <h2>Tutaj pojawią się giga ciekawe wykresy</h2>
+            <h2>Flight Graphs</h2>
             <iframe
                 src="flight_graph.html" height="600" width="750" title="Flight path map" loading="lazy">
->
             </iframe>
             <iframe
                 src="position_graph.html" height="600" width="750" title="Position graph" loading="lazy">
@@ -134,7 +131,13 @@
                 src="power_graph.html" height="600" width="750" title="Power graph" loading="lazy">
             </iframe>
             <iframe
+                src="discharge_graph.html" height="600" width="750" title="Discharge graph" loading="lazy">
+            </iframe>
+            <iframe
                 src="manual_control_graph.html" height="600" width="750" title="Manual control graph" loading="lazy">
+            </iframe>
+            <iframe
+                src="flight_mode_graph.html" height="600" width="750" title="Flight mode graph" loading="lazy">
             </iframe>
             <iframe
                 src="raw_angular_speed_graph.html" height="600" width="750" title="Raw angular speed graph" loading="lazy">
@@ -147,6 +150,9 @@
             </iframe>
             <iframe
                 src="accuracy_graph.html" height="600" width="750" title="Accuracy graph" loading="lazy">
+            </iframe>
+            <iframe
+                src="satellites_used_graph.html" height="600" width="750" title="Satellites used graph" loading="lazy">
             </iframe>
             <iframe
                 src="cpu_ram_load_graph.html" height="600" width="750" title="Cpu and ram load graph" loading="lazy">

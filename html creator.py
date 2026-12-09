@@ -150,7 +150,7 @@ def create_plotly_graph(graph_name:str, trace_dict, output_path):
         showlegend=True,
         legend=dict(x=0.01, y=0.99, bgcolor="white"),
     )
-    fig.write_html(graph_path)
+    fig.write_html(graph_path, include_plotlyjs="directory")
 
 
 def convert_gps_to_coords(log):
@@ -178,8 +178,8 @@ def position_graph(log, output_path):
 
 def altitude_est_graph(log, output_path):
     traces = {
-            "gps_altitude": GraphData.from_dataset(log, "vehicle_gps_position", "timestamp", "altitude_msl_m").create_plotly_trace(False),
-            "barometer_altitude": GraphData.from_dataset(log, "vehicle_air_data", "timestamp", "baro_alt_meter").create_plotly_trace(False),}
+            "gps_altitude": GraphData.from_dataset(log, "vehicle_gps_position", "timestamp", "altitude_msl_m").downsample().create_plotly_trace(False),
+            "barometer_altitude": GraphData.from_dataset(log, "vehicle_air_data", "timestamp", "baro_alt_meter").downsample().create_plotly_trace(False),}
 
     create_plotly_graph("altitude_estimate",traces, output_path)
 
@@ -254,11 +254,16 @@ def power_graph(log, output_path):
     traces = {
         "battery_voltage": GraphData.from_dataset(log, "battery_status", "timestamp", "voltage_v").create_plotly_trace(),
         "battery_current": GraphData.from_dataset(log, "battery_status", "timestamp", "current_a").create_plotly_trace(),
-        "discharged_amount": GraphData.from_dataset(log, "battery_status", "timestamp", "discharged_mah").create_plotly_trace(),
         "battery_remaining": GraphData.from_dataset(log, "battery_status", "timestamp", "remaining").create_plotly_trace(),
         "ocv_estimate": GraphData.from_dataset(log, "battery_status", "timestamp", "ocv_estimate_filtered").create_plotly_trace(),}
 
     create_plotly_graph("power",traces ,output_path)
+
+def discharged_amount_graph(log, output_path):
+    trace = {
+        "discharged_amount": GraphData.from_dataset(log, "battery_status", "timestamp", "discharged_mah").create_plotly_trace(),
+    }
+    create_plotly_graph("discharge", trace, output_path)
 
 
 
@@ -270,10 +275,15 @@ def manual_control_graph(log, output_path):
         "throttle": GraphData.from_dataset(log, "manual_control_setpoint", "timestamp", "throttle").downsample().create_plotly_trace(),
         "aux1": GraphData.from_dataset(log, "manual_control_setpoint", "timestamp", "aux1").downsample().create_plotly_trace(),
         "aux2": GraphData.from_dataset(log, "manual_control_setpoint", "timestamp", "aux2").downsample().create_plotly_trace(),
-        "flight_mode": GraphData.from_dataset(log, "vehicle_status", "timestamp", "nav_state").downsample().create_plotly_trace(),
         "kill_switch": GraphData.from_dataset(log, "manual_control_switches", "timestamp", "kill_switch").downsample().create_plotly_trace(),
     }
     create_plotly_graph("manual_control", traces, output_path)
+
+def flight_mode(log, output_path):
+    trace = {
+        "flight_mode": GraphData.from_dataset(log, "vehicle_status", "timestamp", "nav_state").downsample().create_plotly_trace(),
+    }
+    create_plotly_graph("flight_mode", trace, output_path)
 
 
 def actuator_graph(log, output_path):
@@ -330,9 +340,14 @@ def uncertainty_graph(log, output_path):
         "vertical_position_uncertainty": GraphData.from_dataset(log, "vehicle_gps_position", "timestamp", "epv").create_plotly_trace(),
         "speed_accuracy": GraphData.from_dataset(log, "vehicle_gps_position", "timestamp", "s_variance_m_s").create_plotly_trace(),
         "heading_accuracy": GraphData.from_dataset(log, "vehicle_gps_position", "timestamp", "c_variance_rad").create_plotly_trace(),
-        "satellites_used": GraphData.from_dataset(log, "vehicle_gps_position", "timestamp", "satellites_used").create_plotly_trace(),
     }
     create_plotly_graph("accuracy", traces, output_path)
+
+def satellites_used(log, output_path):
+    trace = {
+        "satellites_used": GraphData.from_dataset(log, "vehicle_gps_position", "timestamp", "satellites_used").create_plotly_trace(),
+    }
+    create_plotly_graph("satellites_used", trace, output_path)
 
 def cpu_ram_load(log, output_path):
     cpu_load = GraphData.from_dataset(log, "cpuload", "timestamp", "load")
@@ -379,6 +394,9 @@ def run_rapport(path):
     try_to(error_list, magnetic_field_graph, log, output_path)
     try_to(error_list, bottom_distance_graph, log, output_path)
     try_to(error_list, uncertainty_graph, log, output_path)
+    try_to(error_list, discharged_amount_graph, log, output_path)
+    try_to(error_list, flight_mode, log, output_path)
+    try_to(error_list, satellites_used, log, output_path)
     try_to(error_list, altitude_est_graph, log, output_path)
     try_to(error_list, position_graph, log, output_path)
     try_to(error_list, locations_graph, log, output_path)
