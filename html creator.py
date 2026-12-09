@@ -6,7 +6,6 @@ import plotly as pl
 import plotly.graph_objects as go
 import plotly.express as px
 import jinja2 as ji
-import pandas as pd
 from main import FlightSummary
 import tkinter as tk
 from tkinter import filedialog
@@ -15,6 +14,7 @@ import pyulog as pu
 from pyulog.px4 import PX4ULog
 from tsdownsample import MinMaxLTTBDownsampler
 from database import save_flight, get_file_hash
+import traceback
 
 class GraphData:
     def __init__(self, x, y, z, colour_range, colour_meaning):
@@ -99,7 +99,7 @@ class GraphData:
             self.z = self.z[index]
         return self
 
-def create_html_rapport(summary, output_path):
+def create_html_rapport(summary, output_path, error_list):
     rapport_path = output_path / "output.html"
     templates_path = Path(__file__).resolve().parent / "templates"
     env = ji.Environment(
@@ -108,12 +108,7 @@ def create_html_rapport(summary, output_path):
     )
 
     template = env.get_template("template.html")
-    html_content = template.render(summary=summary)
-    rapport_path.write_text(html_content, encoding="utf-8")
-    webbrowser.open(rapport_path.as_uri())
-
-    template = env.get_template("template.html")
-    html_content = template.render(summary=summary)
+    html_content = template.render(summary=summary, error_list = error_list)
     rapport_path.write_text(html_content, encoding="utf-8")
     webbrowser.open(rapport_path.as_uri())
 
@@ -145,7 +140,7 @@ def create_plotly_graph(graph_name:str, trace_dict, output_path):
     fig = go.Figure()
     counter = 0
     for trace_name, trace in trace_dict.items():
-        trace.line.color = px.colors.qualitative.Bold[counter]
+        trace.line.color = px.colors.qualitative.Bold[counter % len(px.colors.qualitative.Bold)]
         trace.name = trace_name
         if counter > 0:
             trace.marker.showscale = False
@@ -238,7 +233,7 @@ def angle_rate_graph(log, output_path, angle:str):
         output_path,
     )
 
-def locations_graph(log, output_path, location:str):
+def locations_graph(log, output_path, location:str = "x"):
     trace_x ={"x": GraphData.from_dataset(log, "vehicle_local_position", "timestamp", "x").downsample().create_plotly_trace(),}
     trace_y = {"y": GraphData.from_dataset(log, "vehicle_local_position", "timestamp", "y").downsample().create_plotly_trace(),}
     trace_z = {"z": GraphData.from_dataset(log, "vehicle_local_position", "timestamp", "z").downsample().create_plotly_trace(),}
@@ -282,17 +277,16 @@ def manual_control_graph(log, output_path):
 
 
 def actuator_graph(log, output_path):
+    motor_count = {"Quadrotor": 4, "Hexarotor": 6, "Octorotor": 8, "Tricopter": 3}.get(PX4ULog(log).get_mav_type(), 4)
     traces = {
         "roll": GraphData.from_dataset(log, "vehicle_torque_setpoint", "timestamp", "xyz[0]").downsample().create_plotly_trace(),
         "pitch": GraphData.from_dataset(log, "vehicle_torque_setpoint", "timestamp", "xyz[1]").downsample().create_plotly_trace(),
         "yaw": GraphData.from_dataset(log, "vehicle_torque_setpoint", "timestamp", "xyz[2]").downsample().create_plotly_trace(),
         "thrust_down": GraphData.from_dataset(log, "vehicle_thrust_setpoint", "timestamp", "xyz[2]").downsample().create_plotly_trace(),
-        "thrust_forward": GraphData.from_dataset(log, "vehicle_thrust_setpoint", "timestamp", "xyz[0]").downsample().create_plotly_trace(),
-        "motor_1": GraphData.from_dataset(log, "actuator_motors", "timestamp", "control[0]").downsample().create_plotly_trace(),
-        "motor_2": GraphData.from_dataset(log, "actuator_motors", "timestamp", "control[1]").downsample().create_plotly_trace(),
-        "motor_3": GraphData.from_dataset(log, "actuator_motors", "timestamp", "control[2]").downsample().create_plotly_trace(),
-        "motor_4": GraphData.from_dataset(log, "actuator_motors", "timestamp", "control[3]").downsample().create_plotly_trace(),
+        "thrust_forward": GraphData.from_dataset(log, "vehicle_thrust_setpoint", "timestamp", "xyz[0]").downsample().create_plotly_trace()
     }
+    for i in range(motor_count):
+        traces[f"motor_{i + 1}"] = GraphData.from_dataset(log, "actuator_motors", "timestamp", f"control[{i}]").downsample().create_plotly_trace()
 
     create_plotly_graph("actuators", traces, output_path)
 
@@ -352,37 +346,47 @@ def cpu_ram_load(log, output_path):
     create_plotly_graph("cpu_ram_load", traces, output_path)
 
 
+def try_to(error_list, function, *args):
+    try:
+        function(*args)
+    except Exception:
+        error_str = traceback.format_exc()
+        error_list.append((function.__name__, error_str))
 
 
 
 
 def run_rapport(path):
-    output_path = Path(__file__).resolve().parent / "output"
+    error_list = []
+    file_hash = get_file_hash(path)
+    output_path = Path(__file__).resolve().parent / "output" / f"{Path(path).stem}_{file_hash[:8]}"
+    output_path.mkdir(parents=True, exist_ok=True)
     log = pu.ULog(path)
     px4_log = PX4ULog(log)
-    alt_diff_est_graph(log, output_path)
-    create_flight_graph(log, output_path)
-    angle_graph(log, px4_log, output_path, "roll")
-    angle_graph(log, px4_log, output_path, "pitch")
-    angle_graph(log, px4_log, output_path, "yaw")
-    angle_rate_graph(log, output_path, "roll")
-    angle_rate_graph(log, output_path, "pitch")
-    angle_rate_graph(log, output_path, "yaw")
-    actuator_graph(log, output_path)
-    manual_control_graph(log, output_path)
-    accel_graph(log, output_path)
-    gyro_graph(log, output_path)
-    magnetic_field_graph(log, output_path)
-    bottom_distance_graph(log, output_path)
-    uncertainty_graph(log, output_path)
-    altitude_est_graph(log, output_path)
-    position_graph(log, output_path)
-    locations_graph(log, output_path, "x")
-    locations_graph(log, output_path, "y")
-    locations_graph(log, output_path, "z")
-    velocity_graph(log, output_path)
-    cpu_ram_load(log, output_path)
-    create_html_rapport(log, output_path)
+    summary = FlightSummary.get_data(log)
+    try_to(error_list, alt_diff_est_graph, log, output_path)
+    try_to(error_list, create_flight_graph, log, output_path)
+    try_to(error_list, angle_graph, log, px4_log, output_path, "roll")
+    try_to(error_list, angle_graph, log, px4_log, output_path, "pitch")
+    try_to(error_list, angle_graph, log, px4_log, output_path, "yaw")
+    try_to(error_list, angle_rate_graph, log, output_path, "roll")
+    try_to(error_list, angle_rate_graph, log, output_path, "pitch")
+    try_to(error_list, angle_rate_graph, log, output_path, "yaw")
+    try_to(error_list, actuator_graph, log, output_path)
+    try_to(error_list,manual_control_graph, log, output_path)
+    try_to(error_list, accel_graph, log, output_path)
+    try_to(error_list, gyro_graph, log, output_path)
+    try_to(error_list, magnetic_field_graph, log, output_path)
+    try_to(error_list, bottom_distance_graph, log, output_path)
+    try_to(error_list, uncertainty_graph, log, output_path)
+    try_to(error_list, altitude_est_graph, log, output_path)
+    try_to(error_list, position_graph, log, output_path)
+    try_to(error_list, locations_graph, log, output_path)
+    try_to(error_list, power_graph, log, output_path)
+    try_to(error_list, velocity_graph, log, output_path)
+    try_to(error_list, cpu_ram_load, log, output_path)
+    create_html_rapport(summary, output_path, error_list)
+    save_flight(summary, path, file_hash, output_path)
 
 def start_rapport():
     root = TkinterDnD.Tk()
